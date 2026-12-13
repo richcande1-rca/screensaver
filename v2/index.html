@@ -104,7 +104,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 {
 // Bump with every change and add a line to CHANGELOG.md in the same commit.
-const APP_VERSION = '2.1.5';
+const APP_VERSION = '2.1.6';
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = 'Ambient Aquarium v' + APP_VERSION;
 const statusEl = $('status');
@@ -1014,7 +1014,7 @@ const plantU = { uTint:{ value:new THREE.Vector3(1, 1, 1) } };
 const plants = [];
 // Foreground plants, placed as on the original page: centre and width as a share of the
 // tank's width, base sunk below the bottom edge by a share of its height, and the original opacity.
-async function makePlant(name, { centre, width, sink, z, flip = false, opacity = 1, shade }) {
+async function makePlant(name, { centre, width, sink, sinkFull = sink, z, flip = false, opacity = 1, shade }) {
   const tex = await loadTex('assets/' + name + '.webp');
   const see = opacity < 1;
   const mat = new THREE.MeshBasicMaterial({ map:tex, toneMapped:false, side:THREE.DoubleSide, fog:false,
@@ -1031,7 +1031,7 @@ async function makePlant(name, { centre, width, sink, z, flip = false, opacity =
       'outgoingLight *= uTint * uDark;\n#include <opaque_fragment>');
   };
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 12), mat);
-  m.userData = { centre, width, sink, z, flip, aspect:tex.image.width / tex.image.height, size:{ value:new THREE.Vector2(1, 1) } };
+  m.userData = { centre, width, sink, sinkFull, z, flip, aspect:tex.image.width / tex.image.height, size:{ value:new THREE.Vector2(1, 1) } };
   m.renderOrder = 2;
   scene.add(m);
   plants.push(m);
@@ -1043,7 +1043,8 @@ function placePlants() {
     const w = d.width * v.w, h = w / d.aspect;
     m.scale.set(d.flip ? -w : w, h, 1);
     d.size.value.set(w, h);
-    const bottom = 0.2 - v.h / 2 - d.sink * v.h;
+    // sinkFull: a deeper sink used only in fullscreen (plant1's roots showed there)
+    const bottom = 0.2 - v.h / 2 - (document.body.classList.contains('fill') ? d.sinkFull : d.sink) * v.h;
     m.position.set((d.centre - 0.5) * v.w, bottom + h / 2, d.z);
   }
 }
@@ -1398,7 +1399,7 @@ window.__aq = { THREE, camera, fish, scene, depthBlur, fishScale:()=>fishScale, 
       spawnProps(),
       // centre/width/sink taken from the original page's .fg1-.fg4 rules; all solid (by request)
       // shade: as before 2.1.0 (plant2 had none before; it uses 0.6 like its neighbours)
-      makePlant('plant1', { centre:0.15,  width:0.22, sink:0.078, z:2.0, opacity:1, shade:0.58 }),
+      makePlant('plant1', { centre:0.15,  width:0.22, sink:0.078, sinkFull:0.14, z:2.0, opacity:1, shade:0.58 }),
       makePlant('plant2', { centre:0.45,  width:0.24, sink:0.162, z:2.2, opacity:1, shade:0.60 }),
       makePlant('plant4', { centre:0.775, width:0.29, sink:0.108, z:2.6, opacity:1.00, shade:0.60 }),
       makePlant('plant3', { centre:0.90,  width:0.24, sink:0.092, z:2.3, opacity:1, shade:0.62, flip:true }),
