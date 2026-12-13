@@ -3,6 +3,12 @@
 The version shown in the control panel matches the top entry here.
 Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
 
+## 2.1.1 — 2026-12-13
+
+- **Cycle light mode removed.** The Light button now goes Day → Moon → UV → Dusk → Emerald → Rose → Wheel. A device with Cycle saved starts on Day.
+- **Diver is sharp again.** It no longer gets the distance softening meant for fish (it was getting about 1.2 levels, more than a mid-tank angelfish). The water haze stays.
+- **Reverted two changes made in 2.1.0 without approval:** the foreground plants' sway and shading are back to their pre-2.1.0 values (plant2, new in 2.1.0, uses 0.6 shading like its neighbours). The 2.1.0 tint of fish and light shafts in Wheel mode was reviewed and kept.
+
 ## 2.1.0 — 2026-12-13
 
 - **Radio button** is now a real on/off switch: off plays the last station and opens the dial; on stops it and closes the dial. It is lit only while music is playing. The dial's × hides the dial without stopping the music.

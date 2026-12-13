@@ -104,7 +104,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 {
 // Bump with every change and add a line to CHANGELOG.md in the same commit.
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.1.1';
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = 'Ambient Aquarium v' + APP_VERSION;
 const statusEl = $('status');
@@ -136,7 +136,7 @@ const SPECIES = {
 };
 
 // Light modes: water colour, light colours and how the painted backdrop is graded.
-const LIGHT_ORDER = ['day', 'moon', 'uv', 'dusk', 'emerald', 'rose', 'wheel', 'cycle'];
+const LIGHT_ORDER = ['day', 'moon', 'uv', 'dusk', 'emerald', 'rose', 'wheel'];
 const LIGHTS = {
   day:     { label:'Day',     fog:'#0e2b25', sun:'#fff1d2', sunI:2.4, sky:'#c4f1ff', ground:'#1c3320', hemiI:1.15, shaft:'#fff6dc', tint:[1.00,1.00,1.00], sat:1.00, bright:1.00, hue:0,   caustic:1.00 },
   moon:    { label:'Moon',    fog:'#071326', sun:'#9bbcff', sunI:1.3, sky:'#7894d8', ground:'#0a1222', hemiI:0.70, shaft:'#a8c4ff', tint:[0.62,0.74,1.00], sat:0.70, bright:0.62, hue:-6, caustic:0.55 },
@@ -147,7 +147,6 @@ const LIGHTS = {
   wheel:   { label:'Wheel',   fog:'#0d2228', sun:'#ffffff', sunI:2.2, sky:'#d8e8ff', ground:'#1a2a22', hemiI:1.00, shaft:'#ffffff', tint:[0.92,0.95,1.00], sat:1.05, bright:0.90, hue:0, caustic:0.90, wheel:1 },
   rose:    { label:'Rose',    fog:'#24101f', sun:'#ff80bd', sunI:1.9, sky:'#ffa2cf', ground:'#220f1d', hemiI:0.90, shaft:'#ff8cc4', tint:[1.06,0.70,0.90], sat:1.15, bright:0.80, hue:8,  caustic:0.85 },
 };
-const CYCLE_SECONDS = 26;   // per colour in Cycle mode
 const WHEEL_SECONDS = 14;   // one turn of the Wheel rainbow (the sweep runs a little faster)
 
 const FLOOR_Y = -2.0;
@@ -735,7 +734,6 @@ async function spawnProps() {
   dm.rotation.y = -0.3;
   scene.add(dm);
   const ds = contactShadow(dw * 1.3, 0.6); ds.position.set(DX, FLOOR_Y + 0.01, DZ + 0.05);
-  du.uBlur.value = depthBlur(dm.position);
   diver = { mesh:dm, helmet:new THREE.Vector3(DX + dw * 0.05, FLOOR_Y + dh * 0.93, DZ) };
 }
 // Claw angles (radians) for each pose. Positive swings the claw up and outward on its own side.
@@ -938,23 +936,24 @@ const plantU = { uTint:{ value:new THREE.Vector3(1, 1, 1) } };
 const plants = [];
 // Foreground plants, placed as on the original page: centre and width as a share of the
 // tank's width, base sunk below the bottom edge by a share of its height, and the original opacity.
-async function makePlant(name, { centre, width, sink, z, flip = false, opacity = 1, shade = 0.85 }) {
+async function makePlant(name, { centre, width, sink, z, flip = false, opacity = 1, shade }) {
   const tex = await loadTex('assets/' + name + '.webp');
   const see = opacity < 1;
   const mat = new THREE.MeshBasicMaterial({ map:tex, toneMapped:false, side:THREE.DoubleSide, fog:false,
     transparent:see, opacity, depthWrite:!see, alphaTest: see ? 0.05 : 0.4 });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, plantU, { uTime:U.time, uDark:{ value:shade } });
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+    Object.assign(sh.uniforms, plantU, { uTime:U.time, uDark:{ value:shade }, uSize:m.userData.size });
+    sh.vertexShader = 'uniform float uTime; uniform vec2 uSize;\n' + sh.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>
        float sway = uv.y * uv.y;
-       transformed.x += sin(uTime * 0.7 + position.y * 5.0) * 0.02 * sway;
-       transformed.z += cos(uTime * 0.5 + position.y * 3.0) * 0.015 * sway;`);
+       float wy = position.y * uSize.y;   // height in world units, as before 2.1.0
+       transformed.x += sin(uTime * 0.7 + wy * 1.7) * 0.06 * sway / uSize.x;
+       transformed.z += cos(uTime * 0.5 + wy) * 0.04 * sway;`);
     sh.fragmentShader = 'uniform vec3 uTint; uniform float uDark;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
       'outgoingLight *= uTint * uDark;\n#include <opaque_fragment>');
   };
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 12), mat);
-  m.userData = { centre, width, sink, z, flip, aspect:tex.image.width / tex.image.height };
+  m.userData = { centre, width, sink, z, flip, aspect:tex.image.width / tex.image.height, size:{ value:new THREE.Vector2(1, 1) } };
   m.renderOrder = 2;
   scene.add(m);
   plants.push(m);
@@ -965,6 +964,7 @@ function placePlants() {
     const d = m.userData, v = visibleSize(d.z);
     const w = d.width * v.w, h = w / d.aspect;
     m.scale.set(d.flip ? -w : w, h, 1);
+    d.size.value.set(w, h);
     const bottom = 0.2 - v.h / 2 - d.sink * v.h;
     m.position.set((d.centre - 0.5) * v.w, bottom + h / 2, d.z);
   }
@@ -990,21 +990,14 @@ function blendLight(out, a, b, k) {
   }
   return out;
 }
-const CYCLE = LIGHT_ORDER.filter((n) => n !== 'cycle' && n !== 'wheel').map(lightValues);
 function setLight(name) {
   settings.light = LIGHT_ORDER.includes(name) ? name : 'day'; save();
-  $('bLight').textContent = 'Light: ' + (settings.light === 'cycle' ? 'Cycle' : LIGHTS[settings.light].label);
-  if (!lightNow.fog) { const v = lightValues(settings.light === 'cycle' ? 'day' : settings.light); blendLight(lightNow, v, v, 0); }
+  $('bLight').textContent = 'Light: ' + LIGHTS[settings.light].label;
+  if (!lightNow.fog) { const v = lightValues(settings.light); blendLight(lightNow, v, v, 0); }
 }
 function updateLight(dt, t) {
-  if (settings.light === 'cycle') {
-    const f = (t / CYCLE_SECONDS) % CYCLE.length, i = Math.floor(f);
-    const k = THREE.MathUtils.smoothstep(f - i, 0.55, 1);
-    blendLight(lightGoal, CYCLE[i], CYCLE[(i + 1) % CYCLE.length], k);
-  } else {
-    const v = lightValues(settings.light);
-    blendLight(lightGoal, v, v, 0);
-  }
+  const v = lightValues(settings.light);
+  blendLight(lightGoal, v, v, 0);
   blendLight(lightNow, lightNow, lightGoal, ease(1.6, dt));
   const L = lightNow;
   scene.fog.color.copy(L.fog);
@@ -1320,10 +1313,11 @@ window.__aq = { camera, fish, scene, depthBlur, setLight, applyScene, plants, pl
       spawnFish(),
       spawnProps(),
       // centre/width/sink/opacity taken from the original page's .fg1-.fg4 rules
-      makePlant('plant1', { centre:0.15,  width:0.22, sink:0.078, z:2.0, opacity:0.50 }),
-      makePlant('plant2', { centre:0.45,  width:0.24, sink:0.162, z:2.2, opacity:0.60 }),
-      makePlant('plant4', { centre:0.685, width:0.29, sink:0.108, z:2.6, opacity:1.00, shade:0.8 }),
-      makePlant('plant3', { centre:0.90,  width:0.24, sink:0.092, z:2.3, opacity:0.48, flip:true }),
+      // shade: as before 2.1.0 (plant2 had none before; it uses 0.6 like its neighbours)
+      makePlant('plant1', { centre:0.15,  width:0.22, sink:0.078, z:2.0, opacity:0.50, shade:0.58 }),
+      makePlant('plant2', { centre:0.45,  width:0.24, sink:0.162, z:2.2, opacity:0.60, shade:0.60 }),
+      makePlant('plant4', { centre:0.685, width:0.29, sink:0.108, z:2.6, opacity:1.00, shade:0.60 }),
+      makePlant('plant3', { centre:0.90,  width:0.24, sink:0.092, z:2.3, opacity:0.48, shade:0.62, flip:true }),
     ]);
   } catch (e) {
     statusEl.textContent = String(e.message || e); statusEl.classList.remove('gone');
