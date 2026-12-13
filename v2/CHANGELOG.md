@@ -1,0 +1,49 @@
+# Ambient Aquarium v2 — Changelog
+
+The version shown in the control panel matches the top entry here.
+Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
+
+## 2.1.0 — 2026-12-13
+
+- **Radio button** is now a real on/off switch: off plays the last station and opens the dial; on stops it and closes the dial. It is lit only while music is playing. The dial's × hides the dial without stopping the music.
+- **Fourth foreground plant** (`plant2`) restored at its original position.
+- **Foreground plants** placed, sized and faded as on the original page (centre and width as a share of the tank, bases sunk below the edge, original opacities: 50%, 60%, solid pink plant, 48%).
+- **Water surface**: a faint rippling sheet across the top of the tank, seen from below.
+- **Wheel light mode** restored: a slowly turning rainbow behind the tank plus a sweeping band, fading toward the bottom, with the fish and light shafts tinted through the colours. Redrawn in the backdrop shader with no blur pass; the original's 46px blur is what made it too costly before.
+- **Calmer swimming**: the tetra school now follows a gliding target instead of one that jumps across the tank; catch-up speed capped at 1.15× (was 1.5×); tetras cruise at 0.55 (was 0.70) with a slower tail beat (2.4/s, was 3.0); barbs cruise at 0.50 (was 0.60); a startled fish bolts at 1.7× for 1 s (was 2.4× for 1.4 s).
+- **Version label** in the control panel, this changelog, and a v2 section in the repo README.
+
+## 2.0.6 — 2026-12-12 · `6d01ecb`
+
+- Framed glass tank in a dark room by default, using the original page's sizes, sheen and glow. Fullscreen fills the screen; if a browser refuses real fullscreen, the tank still fills the window.
+- Fish shrink a little in the narrow framed view.
+
+## 2.0.5 — 2026-12-12 · `be3ffac`
+
+- Fish soften as they swim away (each body samples a softer mipmap level with distance; `DEPTH_BLUR` table).
+
+## 2.0.4 — 2026-12-12 · `97ff490`
+
+- Water light computed once per frame into a 256×256 tiling texture instead of per pixel.
+- Auto quality never renders narrower than ~1100px and only steps down below ~38 fps.
+- Quality button: Auto or Sharp.
+
+## 2.0.3 — 2026-12-12 · `31fbfaf`
+
+- The original glowing, centred "Ambient Aquarium" title button restored.
+
+## 2.0.2 — 2026-12-12 · `f7fe1a5`
+
+- Fish about 22% smaller; backdrop less zoomed; camera no longer follows the mouse; foreground plants lowered.
+
+## 2.0.1 — 2026-12-12 · `186179f`
+
+- Animated crab: stepping legs, swinging claws, twitching eye stalks; scuttles in bursts, feeds, rears up when a big fish or the cursor comes close, kicks up sand.
+
+## 2.0.0 — 2026-12-12 · `0e2ab98`
+
+- WebGL (Three.js) rebuild in `v2/`, alongside the original page at the repo root.
+- Each fish sprite is inflated into a 3D body in the browser, bends along its spine as it swims, and turns in real 3D.
+- Moving water light, light shafts, drifting particles, airstone and diver-helmet bubbles, swaying plants, slow camera drift.
+- All 17 fish, walking crab, diver; light modes, scenes, bubble sound, sliders, YouTube radio, TV-remote navigation, auto-hiding controls, wake lock, remembered settings.
+- Assets resized to WebP: about 3 MB in total, down from about 55 MB.

@@ -53,6 +53,7 @@ body.idle,body.idle *{cursor:none}
 #panel label span:first-child{width:62px}
 #panel label output{width:46px;text-align:right;font-variant-numeric:tabular-nums}
 input[type=range]{flex:1;accent-color:var(--accent);height:28px}
+#ver{justify-self:center;font-size:12px;opacity:.6;font-variant-numeric:tabular-nums}
 </style>
 <div id="title" class="fade" role="button" tabindex="0" aria-expanded="false" aria-controls="panel" aria-label="Show controls">Ambient Aquarium</div>
 <div id="status" class="fade gone"></div>
@@ -61,7 +62,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
     <button id="bLight" type="button">Light: Day</button>
     <button id="bBg" type="button">Scene: Classic</button>
     <button id="bSound" type="button" aria-pressed="false">Bubble sound: Off</button>
-    <button id="bRadio" type="button" aria-pressed="false">♪ Radio</button>
+    <button id="bRadio" type="button" aria-pressed="false">♪ Radio: Off</button>
     <button id="bFull" type="button">Fullscreen</button>
     <button id="bQuality" type="button">Quality: Auto</button>
     <button id="bStats" type="button" aria-pressed="false">Stats</button>
@@ -71,6 +72,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
     <label><span>Bubbles</span><input id="sBub" type="range" min="0" max="100" value="60"><output id="oBub">60%</output></label>
     <label><span>Volume</span><input id="sVol" type="range" min="0" max="100" value="60"><output id="oVol">60%</output></label>
   </div>
+  <small id="ver">Ambient Aquarium v2</small>
 </div>
 
 <style>
@@ -101,7 +103,10 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 {
+// Bump with every change and add a line to CHANGELOG.md in the same commit.
+const APP_VERSION = '2.1.0';
 const $ = (id) => document.getElementById(id);
+$('ver').textContent = 'Ambient Aquarium v' + APP_VERSION;
 const statusEl = $('status');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rand = THREE.MathUtils.randFloat;
@@ -123,24 +128,27 @@ const SCENES = [
 // length: world units · thick: body roundness · amp/waves/tailHz: swim stroke
 // cruise: units/sec · turn: max yaw rad/sec · band: [low, high] swim height · grid: mesh detail
 const SPECIES = {
-  tetra:  { sprites:[['tetra1', 1], ['tetra2', -1]], count:9, length:0.46, thick:0.50, amp:0.075, waves:1.1, tailHz:3.0, cruise:0.70, turn:2.2, band:[-1.25, 0.35], grid:52, school:true },
+  tetra:  { sprites:[['tetra1', 1], ['tetra2', -1]], count:9, length:0.46, thick:0.50, amp:0.075, waves:1.1, tailHz:2.4, cruise:0.55, turn:2.2, band:[-1.25, 0.35], grid:52, school:true },
   angel:  { sprites:[['angel', -1], ['angel2', -1], ['angel3', -1]], count:3, length:1.20, thick:0.38, amp:0.040, waves:0.75, tailHz:0.9, cruise:0.36, turn:0.9, band:[0.5, 1.85], grid:96 },
   discus: { sprites:[['fish5', -1]], count:1, length:1.02, thick:0.30, amp:0.035, waves:0.70, tailHz:0.8, cruise:0.34, turn:0.8, band:[-0.3, 1.1], grid:90 },
-  barb:   { sprites:[['barb1', -1], ['barb2', 1], ['barb3', 1]], count:3, length:0.72, thick:0.45, amp:0.070, waves:1.0, tailHz:2.2, cruise:0.60, turn:1.6, band:[-1.45, 0.1], grid:72 },
+  barb:   { sprites:[['barb1', -1], ['barb2', 1], ['barb3', 1]], count:3, length:0.72, thick:0.45, amp:0.070, waves:1.0, tailHz:2.0, cruise:0.50, turn:1.6, band:[-1.45, 0.1], grid:72 },
   jack:   { sprites:[['jack1', -1]], count:1, length:1.10, thick:0.42, amp:0.050, waves:0.9, tailHz:1.3, cruise:0.42, turn:1.1, band:[-0.7, 0.9], grid:90 },
 };
 
 // Light modes: water colour, light colours and how the painted backdrop is graded.
-const LIGHT_ORDER = ['day', 'moon', 'uv', 'dusk', 'emerald', 'rose', 'cycle'];
+const LIGHT_ORDER = ['day', 'moon', 'uv', 'dusk', 'emerald', 'rose', 'wheel', 'cycle'];
 const LIGHTS = {
   day:     { label:'Day',     fog:'#0e2b25', sun:'#fff1d2', sunI:2.4, sky:'#c4f1ff', ground:'#1c3320', hemiI:1.15, shaft:'#fff6dc', tint:[1.00,1.00,1.00], sat:1.00, bright:1.00, hue:0,   caustic:1.00 },
   moon:    { label:'Moon',    fog:'#071326', sun:'#9bbcff', sunI:1.3, sky:'#7894d8', ground:'#0a1222', hemiI:0.70, shaft:'#a8c4ff', tint:[0.62,0.74,1.00], sat:0.70, bright:0.62, hue:-6, caustic:0.55 },
   uv:      { label:'UV',      fog:'#130a27', sun:'#b46cff', sunI:1.7, sky:'#9a6aff', ground:'#150a26', hemiI:0.80, shaft:'#c084ff', tint:[0.80,0.56,1.06], sat:1.20, bright:0.70, hue:18, caustic:0.80 },
   dusk:    { label:'Dusk',    fog:'#2a1916', sun:'#ffae6c', sunI:2.1, sky:'#ffc58e', ground:'#25160f', hemiI:0.90, shaft:'#ffb47a', tint:[1.06,0.80,0.62], sat:1.05, bright:0.80, hue:-4, caustic:0.85 },
   emerald: { label:'Emerald', fog:'#05241e', sun:'#7dffd6', sunI:1.9, sky:'#8fffe0', ground:'#0b2a1f', hemiI:1.00, shaft:'#8cffdc', tint:[0.72,1.03,0.93], sat:1.12, bright:0.86, hue:-2, caustic:0.95 },
+  // Wheel: a slowly turning rainbow behind the tank plus a sweeping band (the original's Wheel mode, redrawn without blur)
+  wheel:   { label:'Wheel',   fog:'#0d2228', sun:'#ffffff', sunI:2.2, sky:'#d8e8ff', ground:'#1a2a22', hemiI:1.00, shaft:'#ffffff', tint:[0.92,0.95,1.00], sat:1.05, bright:0.90, hue:0, caustic:0.90, wheel:1 },
   rose:    { label:'Rose',    fog:'#24101f', sun:'#ff80bd', sunI:1.9, sky:'#ffa2cf', ground:'#220f1d', hemiI:0.90, shaft:'#ff8cc4', tint:[1.06,0.70,0.90], sat:1.15, bright:0.80, hue:8,  caustic:0.85 },
 };
 const CYCLE_SECONDS = 26;   // per colour in Cycle mode
+const WHEEL_SECONDS = 14;   // one turn of the Wheel rainbow (the sweep runs a little faster)
 
 const FLOOR_Y = -2.0;
 const TANK = { halfW:3.4, z:[-1.8, 1.1] };   // halfW is recomputed from the screen shape
@@ -233,19 +241,29 @@ float caustic(vec2 q, float t){ return texture2D(uCausTex, q / 6.2832).r; }
 // ===================================================================
 //  BACKDROP — the painted tank, graded live by the light mode
 // ===================================================================
-const wallU = { uTint:{ value:new THREE.Vector3(1,1,1) }, uSat:{ value:1 }, uBright:{ value:1 }, uHue:{ value:0 } };
+const wallU = { uTint:{ value:new THREE.Vector3(1,1,1) }, uSat:{ value:1 }, uBright:{ value:1 }, uHue:{ value:0 }, uWheel:{ value:0 }, uWheelT:{ value:0 } };
 const wallMat = new THREE.MeshBasicMaterial({ fog:false, toneMapped:false });
 wallMat.onBeforeCompile = (sh) => {
   Object.assign(sh.uniforms, wallU, { uTime:U.time, uCaus:U.caustic, uCausTex:U.causTex });
   sh.vertexShader = 'varying vec2 vP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position.xy * 8.0;');
-  sh.fragmentShader = `uniform float uTime, uCaus, uSat, uBright, uHue; uniform vec3 uTint; varying vec2 vP;
+  sh.fragmentShader = `uniform float uTime, uCaus, uSat, uBright, uHue, uWheel, uWheelT; uniform vec3 uTint; varying vec2 vP;
 vec3 hueRot(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
+vec3 hsv2rgb(vec3 c){ vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }
 ` + CAUSTIC_GLSL + sh.fragmentShader.replace('#include <opaque_fragment>', `
   vec3 col = hueRot(outgoingLight, uHue);
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(vec3(lum), col, uSat) * uTint * uBright;
   float cz = caustic(vP * 0.55 + vec2(0.0, uTime * 0.05), uTime * 0.35);
   col = col * 0.84 + col * cz * 0.5 * smoothstep(-3.5, 3.0, vP.y) * uCaus;
+  if (uWheel > 0.001) {
+    // a colour wheel is soft by nature, so no blur pass is needed (the old blur is what cost the frame rate)
+    vec2 q = vP / 8.0 - vec2(0.0, 0.08);
+    vec3 wheelC = hsv2rgb(vec3(fract(atan(q.y, q.x) / 6.2832 + uWheelT), 0.72, 1.0)) * smoothstep(0.02, 0.25, length(q));
+    vec3 sweepC = hsv2rgb(vec3(fract(q.x * 0.9 - uWheelT * 1.39), 0.65, 1.0));
+    float fade = smoothstep(-0.25, 0.45, vP.y / 8.0);
+    vec3 glow = (wheelC * 0.30 + sweepC * 0.10) * fade * uWheel;
+    col = 1.0 - (1.0 - col) * (1.0 - glow);   // screen blend, like the original
+  }
   outgoingLight = col;
   #include <opaque_fragment>`);
 };
@@ -437,7 +455,7 @@ function contactShadow(w, d) {
 //  FISH
 // ===================================================================
 const fish = [];
-const school = { target:new THREE.Vector3(), timer:0 };
+const school = { target:new THREE.Vector3(), goal:new THREE.Vector3(), timer:0, init:false };
 let speedScale = 1;
 // Fish shrink a little in a narrow tank (the framed window view) so it doesn't feel crowded
 let fishScale = 1;
@@ -488,7 +506,7 @@ class Fish {
     this.timer = rand(9, 17);
     this.rest = Math.random() < 0.18 ? rand(1.5, 4) : 0;   // now and then a fish pauses
   }
-  spook(dirX) { this.scare = 1.4; this.scareDir = dirX; }
+  spook(dirX) { this.scare = 1.0; this.scareDir = dirX; }
   update(dt) {
     const d = this.def, p = this.pos;
     this.timer -= dt;
@@ -514,9 +532,9 @@ class Fish {
 
     const turning = Math.min(1, Math.abs(dyaw) / Math.PI);
     let wantSpeed = this.cruiseNow * (1 - 0.55 * turning);
-    if (d.school) wantSpeed *= clamp(0.6 + to.length() * 0.35, 0.6, 1.5);   // catch up with the school
+    if (d.school) wantSpeed *= clamp(0.7 + to.length() * 0.2, 0.7, 1.15);   // gentle catch-up with the school
     if (this.rest > 0 && !d.school) wantSpeed *= 0.15;
-    if (this.scare > 0) wantSpeed = d.cruise * 2.4;
+    if (this.scare > 0) wantSpeed = d.cruise * 1.7;
     this.speed += (wantSpeed * speedScale - this.speed) * ease(this.scare > 0 ? 4 : 1.3, dt);
 
     const wantVy = clamp(to.y * 0.35, -0.16, 0.16) * speedScale;
@@ -551,12 +569,19 @@ function updateSchool(dt) {
   const c = new THREE.Vector3(); let n = 0;
   for (const f of fish) if (f.def.school) { c.add(f.pos); n++; }
   if (n) c.divideScalar(n);
-  if (school.timer <= 0 || (n && Math.hypot(c.x - school.target.x, c.z - school.target.z) < 0.6)) {
+  if (!school.init && n) { school.target.copy(c); school.goal.copy(c); school.init = true; }
+  if (school.timer <= 0 || (n && Math.hypot(c.x - school.goal.x, c.z - school.goal.z) < 0.6)) {
     const b = SPECIES.tetra.band;
-    const side = c.x > 0 ? -1 : 1;
-    school.target.set(side * rand(TANK.halfW * 0.3, TANK.halfW * 0.85), rand(b[0] + 0.3, b[1] - 0.3), rand(TANK.z[0] + 0.5, TANK.z[1] - 0.4));
-    school.timer = rand(8, 14);
+    let gx = c.x;
+    for (let k = 0; k < 8 && Math.abs(gx - c.x) < 1.8; k++) gx = rand(-TANK.halfW * 0.85, TANK.halfW * 0.85);
+    school.goal.set(gx, rand(b[0] + 0.3, b[1] - 0.3), rand(TANK.z[0] + 0.5, TANK.z[1] - 0.4));
+    school.timer = rand(10, 16);
   }
+  // the point the school follows glides toward its goal, so no one has to sprint
+  const glide = SPECIES.tetra.cruise * 0.8 * speedScale * dt;
+  const step = school.goal.clone().sub(school.target);
+  if (step.length() > glide) step.setLength(glide);
+  school.target.add(step);
 }
 
 function updateSeparation() {
@@ -886,35 +911,62 @@ const shafts = [];
   });
 }
 
+// Water surface seen from below: a rippling sheet near the top of the tank, lit by the same
+// water-light texture (two layers drifting past each other), fading with distance.
+const surfaceU = { uColor:{ value:new THREE.Color(1, 1, 1) } };
+{
+  const mat = new THREE.ShaderMaterial({
+    uniforms:Object.assign(surfaceU, { uTime:U.time, uCausTex:U.causTex }),
+    vertexShader:'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader:`uniform sampler2D uCausTex; uniform float uTime; uniform vec3 uColor; varying vec3 vW;
+void main(){
+  float a = texture2D(uCausTex, vW.xz * 0.16 + vec2(uTime * 0.012, uTime * 0.007)).r;
+  float b = texture2D(uCausTex, vW.xz * 0.23 - vec2(uTime * 0.009, -uTime * 0.011)).r;
+  float fade = smoothstep(17.0, 7.5, length(vW - cameraPosition));
+  float edge = smoothstep(0.0, 1.5, vW.z + 4.2);   // soften where it meets the back wall
+  gl_FragColor = vec4(uColor * (0.10 + (a * 0.6 + b * 0.4) * 1.3) * fade * edge * 0.55, 1.0);
+}`,
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide,
+  });
+  const surface = new THREE.Mesh(new THREE.PlaneGeometry(20, 8), mat);
+  surface.rotation.x = Math.PI / 2;
+  surface.position.set(0, 2.55, -0.4);
+  scene.add(surface);
+}
+
 const plantU = { uTint:{ value:new THREE.Vector3(1, 1, 1) } };
 const plants = [];
-async function makePlant(name, x, h, z, flip, darken) {
+// Foreground plants, placed as on the original page: centre and width as a share of the
+// tank's width, base sunk below the bottom edge by a share of its height, and the original opacity.
+async function makePlant(name, { centre, width, sink, z, flip = false, opacity = 1, shade = 0.85 }) {
   const tex = await loadTex('assets/' + name + '.webp');
-  const mat = new THREE.MeshBasicMaterial({ map:tex, alphaTest:0.4, toneMapped:false, side:THREE.DoubleSide, fog:false });
+  const see = opacity < 1;
+  const mat = new THREE.MeshBasicMaterial({ map:tex, toneMapped:false, side:THREE.DoubleSide, fog:false,
+    transparent:see, opacity, depthWrite:!see, alphaTest: see ? 0.05 : 0.4 });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, plantU, { uTime:U.time, uDark:{ value:darken } });
+    Object.assign(sh.uniforms, plantU, { uTime:U.time, uDark:{ value:shade } });
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>
        float sway = uv.y * uv.y;
-       transformed.x += sin(uTime * 0.7 + position.y * 1.7) * 0.06 * sway;
-       transformed.z += cos(uTime * 0.5 + position.y) * 0.04 * sway;`);
+       transformed.x += sin(uTime * 0.7 + position.y * 5.0) * 0.02 * sway;
+       transformed.z += cos(uTime * 0.5 + position.y * 3.0) * 0.015 * sway;`);
     sh.fragmentShader = 'uniform vec3 uTint; uniform float uDark;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
       'outgoingLight *= uTint * uDark;\n#include <opaque_fragment>');
   };
-  const aspect = tex.image.width / tex.image.height;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(h * aspect, h, 1, 12), mat);
-  m.userData = { x, h, z };
-  if (flip) m.scale.x = -1;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 12), mat);
+  m.userData = { centre, width, sink, z, flip, aspect:tex.image.width / tex.image.height };
+  m.renderOrder = 2;
   scene.add(m);
   plants.push(m);
   placePlants();
 }
 function placePlants() {
   for (const m of plants) {
-    const v = visibleSize(m.userData.z);
-    // x is a fraction of the visible half-width so plants hug the edges on any screen shape
-    // bases sink below the bottom edge of the screen
-    m.position.set(m.userData.x * v.w / 2, 0.2 - v.h / 2 + m.userData.h * 0.2, m.userData.z);
+    const d = m.userData, v = visibleSize(d.z);
+    const w = d.width * v.w, h = w / d.aspect;
+    m.scale.set(d.flip ? -w : w, h, 1);
+    const bottom = 0.2 - v.h / 2 - d.sink * v.h;
+    m.position.set((d.centre - 0.5) * v.w, bottom + h / 2, d.z);
   }
 }
 
@@ -923,11 +975,12 @@ function placePlants() {
 // ===================================================================
 const lightNow = {}, lightGoal = {};
 const WHITE = new THREE.Color(1, 1, 1);
+const tmpC = new THREE.Color();
 const toC = (hex) => new THREE.Color(hex);
 function lightValues(name) {
   const L = LIGHTS[name];
   return { fog:toC(L.fog), sun:toC(L.sun), sky:toC(L.sky), ground:toC(L.ground), shaft:toC(L.shaft),
-    sunI:L.sunI, hemiI:L.hemiI, tint:new THREE.Vector3(...L.tint), sat:L.sat, bright:L.bright, hue:L.hue, caustic:L.caustic };
+    sunI:L.sunI, hemiI:L.hemiI, tint:new THREE.Vector3(...L.tint), sat:L.sat, bright:L.bright, hue:L.hue, caustic:L.caustic, wheel:L.wheel || 0 };
 }
 function blendLight(out, a, b, k) {
   for (const key of Object.keys(a)) {
@@ -937,7 +990,7 @@ function blendLight(out, a, b, k) {
   }
   return out;
 }
-const CYCLE = LIGHT_ORDER.filter((n) => n !== 'cycle').map(lightValues);
+const CYCLE = LIGHT_ORDER.filter((n) => n !== 'cycle' && n !== 'wheel').map(lightValues);
 function setLight(name) {
   settings.light = LIGHT_ORDER.includes(name) ? name : 'day'; save();
   $('bLight').textContent = 'Light: ' + (settings.light === 'cycle' ? 'Cycle' : LIGHTS[settings.light].label);
@@ -959,6 +1012,14 @@ function updateLight(dt, t) {
   sun.color.copy(L.sun).lerp(WHITE, 0.45); sun.intensity = L.sunI;
   hemi.color.copy(L.sky).lerp(WHITE, 0.4); hemi.groundColor.copy(L.ground); hemi.intensity = L.hemiI;
   for (const s of shafts) s.material.color.copy(L.shaft);
+  // Wheel: the light itself slowly turns through the rainbow
+  const turns = t / WHEEL_SECONDS;
+  wallU.uWheel.value = L.wheel; wallU.uWheelT.value = turns % 1;
+  if (L.wheel > 0.01) {
+    tmpC.setHSL(turns % 1, 0.75, 0.62); sun.color.lerp(tmpC, 0.55 * L.wheel);
+    shafts.forEach((s, k) => { tmpC.setHSL((turns + k * 0.33) % 1, 0.85, 0.65); s.material.color.lerp(tmpC, L.wheel); });
+  }
+  surfaceU.uColor.value.copy(shafts[1] ? shafts[1].material.color : L.shaft);
   wallU.uTint.value.copy(L.tint); wallU.uSat.value = L.sat; wallU.uBright.value = L.bright; wallU.uHue.value = THREE.MathUtils.degToRad(L.hue);
   plantU.uTint.value.copy(L.tint).multiplyScalar(L.bright);
   SAND_TINT.setRGB(L.tint.x * L.bright, L.tint.y * L.bright, L.tint.z * L.bright);
@@ -1021,10 +1082,16 @@ function embedUrl(raw) {
     return `https://www.youtube.com/embed?listType=search&list=${encodeURIComponent(input)}&${tail}`;
   }
 }
+const radioPlaying = () => $('radioFrameWrap').classList.contains('on');
 function setRadioOpen(open) {
   $('radio').classList.toggle('gone', !open);
   $('radio').setAttribute('aria-hidden', String(!open));
-  $('bRadio').setAttribute('aria-pressed', String(open || $('radioFrameWrap').classList.contains('on')));
+  syncRadioButton();
+}
+// The panel's Radio button is lit only while music is playing.
+function syncRadioButton() {
+  $('bRadio').setAttribute('aria-pressed', String(radioPlaying()));
+  $('bRadio').textContent = radioPlaying() ? '♪ Radio: On' : '♪ Radio: Off';
 }
 function playRadio(raw) {
   const url = String(raw ?? $('rUrl').value).trim() || DEFAULT_RADIO;
@@ -1040,7 +1107,7 @@ function stopRadio() {
   $('rFrame').src = 'about:blank';
   $('radioFrameWrap').classList.remove('on');
   $('radioState').textContent = 'stopped';
-  setRadioOpen(true);
+  syncRadioButton();
 }
 
 // ===================================================================
@@ -1098,7 +1165,11 @@ $('title').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.prev
 $('bLight').onclick = () => setLight(LIGHT_ORDER[(LIGHT_ORDER.indexOf(settings.light) + 1) % LIGHT_ORDER.length]);
 $('bBg').onclick = () => applyScene(SCENES[(SCENES.findIndex((s) => s.id === settings.scene) + 1) % SCENES.length].id);
 $('bSound').onclick = () => { settings.sound = !settings.sound; save(); syncSound(); };
-$('bRadio').onclick = () => setRadioOpen($('radio').classList.contains('gone'));
+// On/off switch: off -> play the last station and open the dial; on -> stop and close the dial.
+$('bRadio').onclick = () => {
+  if (radioPlaying()) { stopRadio(); setRadioOpen(false); }
+  else playRadio(settings.radioUrl || DEFAULT_RADIO);
+};
 const syncQuality = () => { $('bQuality').textContent = 'Quality: ' + (settings.quality === 'sharp' ? 'Sharp' : 'Auto'); };
 $('bQuality').onclick = () => { settings.quality = settings.quality === 'sharp' ? 'auto' : 'sharp'; save(); syncQuality(); perfAcc = 2; };
 syncQuality();
@@ -1121,6 +1192,7 @@ $('rDefault').onclick = () => { $('rUrl').value = DEFAULT_RADIO; playRadio(DEFAU
 $('rStop').onclick = stopRadio;
 $('rUrl').onkeydown = (e) => { if (e.key === 'Enter') playRadio(); };
 $('rUrl').value = settings.radioUrl;
+syncRadioButton();
 
 function bindSlider(id, out, key, apply) {
   const s = $(id);
@@ -1247,9 +1319,11 @@ window.__aq = { camera, fish, scene, depthBlur, setLight, applyScene, plants, pl
       applyScene(settings.scene),
       spawnFish(),
       spawnProps(),
-      makePlant('plant1', -0.88, 3.0, 2.0, false, 0.58),
-      makePlant('plant3',  0.90, 2.6, 2.3, true, 0.62),
-      makePlant('plant4',  0.55, 1.1, 2.7, false, 0.6),
+      // centre/width/sink/opacity taken from the original page's .fg1-.fg4 rules
+      makePlant('plant1', { centre:0.15,  width:0.22, sink:0.078, z:2.0, opacity:0.50 }),
+      makePlant('plant2', { centre:0.45,  width:0.24, sink:0.162, z:2.2, opacity:0.60 }),
+      makePlant('plant4', { centre:0.685, width:0.29, sink:0.108, z:2.6, opacity:1.00, shade:0.8 }),
+      makePlant('plant3', { centre:0.90,  width:0.24, sink:0.092, z:2.3, opacity:0.48, flip:true }),
     ]);
   } catch (e) {
     statusEl.textContent = String(e.message || e); statusEl.classList.remove('gone');

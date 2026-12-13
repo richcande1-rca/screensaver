@@ -2,6 +2,14 @@
 
 A standalone ambient aquarium prototype built as a static web page. The app layers aquarium backgrounds, animated fish, bubbles, lighting effects, foreground plants, fullscreen controls, bubble audio, and an optional YouTube radio panel into one screensaver-style scene.
 
+## v2 (3D)
+
+A WebGL rebuild of the aquarium lives in [`v2/`](v2/), alongside the original page, which is unchanged.
+
+- Live: <https://richcande1-rca.github.io/screensaver/v2/>
+- What changed in each version: [`v2/CHANGELOG.md`](v2/CHANGELOG.md). The version number is also shown at the bottom of the control panel.
+- How it's organised and how to add a fish: [`v2/README.md`](v2/README.md)
+
 ## Run locally
 
 No package install or build step is required.

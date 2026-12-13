@@ -11,3 +11,5 @@ as it swims, and lit with moving water caustics.
   and add it to a `SPECIES` entry with the direction its head faces.
 - TV remote: any key opens the controls, arrows move, Back hides them.
 - Settings are remembered per device. Stats shows fps and render size.
+- Every change bumps `APP_VERSION` in `index.html` (shown at the bottom of the
+  control panel) and adds an entry to `CHANGELOG.md`, in the same commit.
