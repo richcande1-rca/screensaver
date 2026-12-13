@@ -89,7 +89,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 #radioFrameWrap iframe{width:100%;height:100%;border:0}
 </style>
 <section id="radio" class="fade gone" aria-hidden="true" aria-label="Aquarium radio">
-  <div class="head"><b>Aquarium radio</b><small id="radioState">idle</small><button id="rClose" type="button" aria-label="Hide radio">×</button></div>
+  <div class="head"><b>Aquarium radio</b><small id="radioState">idle</small><button id="rClose" type="button">Hide</button></div>
   <input id="rUrl" type="url" inputmode="url" spellcheck="false" aria-label="YouTube link" placeholder="Paste a YouTube link…">
   <div class="row">
     <button id="rPlay" type="button">Play</button>
@@ -104,7 +104,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 {
 // Bump with every change and add a line to CHANGELOG.md in the same commit.
-const APP_VERSION = '2.1.8';
+const APP_VERSION = '2.1.9';
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = 'Ambient Aquarium v' + APP_VERSION;
 const statusEl = $('status');

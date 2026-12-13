@@ -3,6 +3,10 @@
 The version shown in the control panel matches the top entry here.
 Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
 
+## 2.1.9 — 2026-12-13
+
+- **Radio panel: "Hide" button replaces the ×.** Same place and behaviour: hides the panel, the music keeps playing.
+
 ## 2.1.8 — 2026-12-13
 
 - **New bubble sound, fully original** (listening-test option "D"). Synthesized from bubble physics: Minnaert bubbles (each a short ringing tone whose pitch is set by its size and rises as it rises) over a steady rushing-water bed (noise shaped by a simple tone curve, no recorded material), random only in when and how big each bubble is. Brief: "slow, constant and random, yet relentless"; heard as a tank from across the room rather than a microphone at the airstone. 20-second seamless loop, so the edge trimming the old clip needed is removed.
