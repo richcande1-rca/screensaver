@@ -3,6 +3,11 @@
 The version shown in the control panel matches the top entry here.
 Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
 
+## 2.1.3 — 2026-12-13
+
+- **Diver resized** (option b): the original page's size in the framed tank (12.4% of the tank, capped at 70px), scaling up to about 5% of the width on big screens. Measured: 70px in the framed tank, 88px fullscreen on a 1758px-wide screen (was about 210px).
+- **Diver position fixed at 69% across** the tank, so he stays in the same spot on every screen shape. His solid zone, bubble column and contact shadow follow his size and position.
+
 ## 2.1.2 — 2026-12-13
 
 - **Diver and crab are solid.** Fish steer around them, and a backstop stops any fish overlapping them even when cornered (tested at double speed: closest approach 0.03 units, never inside). The crab's solid zone moves with it.

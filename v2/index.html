@@ -104,7 +104,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 {
 // Bump with every change and add a line to CHANGELOG.md in the same commit.
-const APP_VERSION = '2.1.2';
+const APP_VERSION = '2.1.3';
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = 'Ambient Aquarium v' + APP_VERSION;
 const statusEl = $('status');
@@ -759,14 +759,25 @@ async function spawnProps() {
   const db = await body('diver', 1, 0.42, 90);
   const du = swimUniforms(0, 1, 1);
   const dm = new THREE.Mesh(db.geo, swimMaterial(db.tex, du));
-  const dw = 1.15, DX = 2.0, DZ = -0.9;
-  dm.scale.setScalar(dw);
-  const dh = db.aspect * dw;
-  dm.position.set(DX, FLOOR_Y + dh / 2 - 0.04, DZ);
   dm.rotation.y = -0.3;
   scene.add(dm);
-  const ds = contactShadow(dw * 1.3, 0.6); ds.position.set(DX, FLOOR_Y + 0.01, DZ + 0.05);
-  diver = { mesh:dm, top:FLOOR_Y + dh, r:dw * 0.42, helmet:new THREE.Vector3(DX + dw * 0.05, FLOOR_Y + dh * 0.93, DZ) };
+  diver = { mesh:dm, aspect:db.aspect, shadow:contactShadow(1, 1), top:0, r:0, helmet:new THREE.Vector3() };
+  placeDiver();
+}
+// Diver size, option (b): the original page's size in the framed tank (12.4% of the tank, capped at 70px),
+// scaled up for big screens to about 5% of the width. He stands 69% of the way across.
+const DIVER = { across:0.69, z:-0.9, share:0.124, capPx:70, bigShare:0.05 };
+function placeDiver() {
+  if (!diver) return;
+  const W = view().w, v = visibleSize(DIVER.z);
+  const px = Math.min(DIVER.share * W, Math.max(DIVER.capPx, DIVER.bigShare * W));
+  const dw = (px / W) * v.w, dh = diver.aspect * dw, x = (DIVER.across - 0.5) * v.w;
+  diver.mesh.scale.setScalar(dw);
+  diver.mesh.position.set(x, FLOOR_Y + dh / 2 - 0.04 * dw, DIVER.z);
+  diver.shadow.scale.set(dw * 1.3, dw * 0.52, 1);
+  diver.shadow.position.set(x, FLOOR_Y + 0.01, DIVER.z + 0.05);
+  diver.top = FLOOR_Y + dh; diver.r = dw * 0.42;
+  diver.helmet.set(x + dw * 0.05, FLOOR_Y + dh * 0.93, DIVER.z);
 }
 // Claw angles (radians) for each pose. Positive swings the claw up and outward on its own side.
 const CLAW_UP_L = -1, CLAW_UP_R = -1;
@@ -1302,6 +1313,7 @@ function onResize() {
   updateFishScale();
   applyScene(settings.scene);
   placePlants();
+  placeDiver();
 }
 addEventListener('resize', onResize);
 new ResizeObserver(onResize).observe(wrap);
@@ -1369,7 +1381,7 @@ function tick() {
   requestAnimationFrame(tick);
 }
 
-window.__aq = { camera, fish, scene, depthBlur, fishScale:()=>fishScale, get diver(){ return diver; }, setLight, applyScene, plants, plantU, crabAlarm, crabNext, get crab(){ return crab; } };
+window.__aq = { THREE, camera, fish, scene, depthBlur, fishScale:()=>fishScale, get diver(){ return diver; }, setLight, applyScene, plants, plantU, crabAlarm, crabNext, get crab(){ return crab; } };
 
 (async () => {
   TANK.halfW = Math.max(1.4, visibleSize(0).w / 2 - 0.7);
