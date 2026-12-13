@@ -104,7 +104,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 {
 // Bump with every change and add a line to CHANGELOG.md in the same commit.
-const APP_VERSION = '2.1.4';
+const APP_VERSION = '2.1.5';
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = 'Ambient Aquarium v' + APP_VERSION;
 const statusEl = $('status');
@@ -597,6 +597,7 @@ function obstacles() {
   if (crab) list.push({ x:crab.x, z:crab.z, y0:FLOOR_Y, y1:FLOOR_Y + crab.h, r:crab.w * 0.5, solid:true });
   const air = airstoneX();
   list.push({ x:air.x, z:AIRSTONE_Z, y0:-99, y1:99, r:0.22, solid:false });
+  list.push({ x:-air.x, z:AIRSTONE_Z, y0:-99, y1:99, r:0.22, solid:false });
   if (diver) list.push({ x:diver.helmet.x, z:diver.helmet.z, y0:diver.helmet.y, y1:99, r:0.2, solid:false });
   return list;
 }
@@ -943,6 +944,7 @@ function bubbleStream(count, minPx, maxPx, spread) {
 }
 const AIRSTONE_Z = 0.6;
 const airstone = bubbleStream(72, 6.5, 18, 0.5);   // spread is a share of the column width (1.5-4.5% of the tank)
+const airstoneR = bubbleStream(72, 6.5, 18, 0.5);  // mirror column on the right edge (95.5-98.5%), new in 2.1.5
 const helmet = bubbleStream(40, 5.2, 13.4, 0);
 let bubbleLevel = settings.bubbles / 100;
 // where the airstone column sits: 3% in from the left edge, as on the original page
@@ -1357,6 +1359,7 @@ function tick() {
 
   const air = airstoneX();
   updateBubbles(airstone, dt, t, air.x, AIRSTONE_Z, air.bottom, air.top, 0.75, 0.03, air.half);
+  updateBubbles(airstoneR, dt, t, -air.x, AIRSTONE_Z, air.bottom, air.top, 0.75, 0.03, air.half);
   bubbleU.uScale.value = renderer.getDrawingBufferSize(tmpV2).y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   if (diver) updateBubbles(helmet, dt, t, diver.helmet.x, diver.helmet.z, diver.helmet.y, 3.0, 0.55, 0.025);
 

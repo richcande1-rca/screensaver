@@ -3,6 +3,10 @@
 The version shown in the control panel matches the top entry here.
 Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
 
+## 2.1.5 — 2026-12-13
+
+- **New: a right-hand bubble column**, mirroring the left one (95.5–98.5% across, 72 bubbles, same sizes and look, follows the Bubbles slider; fish steer around it), so the two columns frame the tank like stage curtains. This is new, not restored: no version in the repo's history had a right-side column.
+
 ## 2.1.4 — 2026-12-13
 
 - **Pink foreground plant (plant4) moved right**, from 68.5% to 77.5% across, so it no longer hides the resized diver's legs. Chosen at Claude's discretion on request (option a: keep the diver where he is, move the plant).
