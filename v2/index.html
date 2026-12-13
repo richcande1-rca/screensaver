@@ -104,7 +104,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 {
 // Bump with every change and add a line to CHANGELOG.md in the same commit.
-const APP_VERSION = '2.1.3';
+const APP_VERSION = '2.1.4';
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = 'Ambient Aquarium v' + APP_VERSION;
 const statusEl = $('status');
@@ -1397,7 +1397,7 @@ window.__aq = { THREE, camera, fish, scene, depthBlur, fishScale:()=>fishScale, 
       // shade: as before 2.1.0 (plant2 had none before; it uses 0.6 like its neighbours)
       makePlant('plant1', { centre:0.15,  width:0.22, sink:0.078, z:2.0, opacity:1, shade:0.58 }),
       makePlant('plant2', { centre:0.45,  width:0.24, sink:0.162, z:2.2, opacity:1, shade:0.60 }),
-      makePlant('plant4', { centre:0.685, width:0.29, sink:0.108, z:2.6, opacity:1.00, shade:0.60 }),
+      makePlant('plant4', { centre:0.775, width:0.29, sink:0.108, z:2.6, opacity:1.00, shade:0.60 }),
       makePlant('plant3', { centre:0.90,  width:0.24, sink:0.092, z:2.3, opacity:1, shade:0.62, flip:true }),
     ]);
   } catch (e) {

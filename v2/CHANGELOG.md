@@ -3,6 +3,10 @@
 The version shown in the control panel matches the top entry here.
 Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
 
+## 2.1.4 — 2026-12-13
+
+- **Pink foreground plant (plant4) moved right**, from 68.5% to 77.5% across, so it no longer hides the resized diver's legs. Chosen at Claude's discretion on request (option a: keep the diver where he is, move the plant).
+
 ## 2.1.3 — 2026-12-13
 
 - **Diver resized** (option b): the original page's size in the framed tank (12.4% of the tank, capped at 70px), scaling up to about 5% of the width on big screens. Measured: 70px in the framed tank, 88px fullscreen on a 1758px-wide screen (was about 210px).
