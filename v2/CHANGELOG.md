@@ -3,6 +3,10 @@
 The version shown in the control panel matches the top entry here.
 Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
 
+## 2.1.10 — 2026-12-13
+
+- **Diver stands at 62% across in fullscreen** (was 69%), so he no longer looks perched on the pink plant's top leaves. The framed tank keeps him at 69%. Option (a) of three, applied as the recommended one when approval named no option.
+
 ## 2.1.9 — 2026-12-13
 
 - **Radio panel: "Hide" button replaces the ×.** Same place and behaviour: hides the panel, the music keeps playing.
