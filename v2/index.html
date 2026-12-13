@@ -8,7 +8,21 @@
 <style>
 :root{--glass:#06211bd9;--line:#ffffff30;--ink:#e9f5ef;--accent:#ffd27a}
 html,body{margin:0;height:100%;background:#03110d;overflow:hidden;color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh}
+/* Framed tank in a dark room (sizes from the original page); Fullscreen makes it fill the screen */
+:root{--tank-w:min(98vw,620px);--tank-h:min(86svh,820px)}
+@media(min-width:801px){:root{--tank-w:min(52vw,640px);--tank-h:min(76vh,840px)}}
+@media(min-width:1200px){:root{--tank-w:min(48vw,680px);--tank-h:min(78vh,880px)}}
+body{background:radial-gradient(circle at 50% 45%,rgba(20,35,55,.22),transparent 40%),linear-gradient(180deg,#05070b,#020305)}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 18%,rgba(0,0,0,.1) 55%,rgba(0,0,0,.6) 100%);transition:opacity .3s}
+#tankWrap{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);width:var(--tank-w);height:var(--tank-h);border-radius:26px;overflow:hidden;border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 35px rgba(90,170,220,.2);background:#03110d}
+#tankWrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#glass{position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(90deg,rgba(255,255,255,.06),rgba(255,255,255,.015) 8%,transparent 18%,transparent 82%,rgba(255,255,255,.015) 92%,rgba(255,255,255,.055));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -30px 80px rgba(0,0,0,.25),inset 24px 0 50px rgba(0,0,0,.12),inset -24px 0 50px rgba(0,0,0,.12)}
+body.fill #tankWrap{left:0;top:0;transform:none;width:100vw;height:100vh;border-radius:0;border:0;box-shadow:none}
+body.fill #glass{display:none}
+body.fill #vignette{opacity:0}
 button,input{font:inherit;color:inherit}
 button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:#0c3027e0;cursor:pointer;white-space:nowrap}
 button[aria-pressed=true]{background:#1f5f4be8;border-color:#ffffff60}
@@ -20,6 +34,8 @@ body.idle,body.idle *{cursor:none}
 </style>
 </head>
 <body>
+<div id="vignette"></div>
+<div id="tankWrap"><div id="glass"></div></div>
 <style>
 #title{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:10;cursor:pointer;user-select:none;touch-action:manipulation;
   font-size:14px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#dff6ff;white-space:nowrap;
@@ -150,15 +166,17 @@ try {
 const MAX_PR = Math.min(window.devicePixelRatio || 1, 1.5);
 let pixelRatio = Math.min(window.devicePixelRatio || 1, 1);
 renderer.setPixelRatio(pixelRatio);
-renderer.setSize(innerWidth, innerHeight);
+const wrap = $('tankWrap');
+const view = () => ({ w:Math.max(1, wrap.clientWidth), h:Math.max(1, wrap.clientHeight) });
+renderer.setSize(view().w, view().h, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
-document.body.prepend(renderer.domElement);
+wrap.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x0e2b25, 0.05);
 scene.background = scene.fog.color;
-const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 60);
+const camera = new THREE.PerspectiveCamera(40, view().w / view().h, 0.1, 60);
 camera.position.set(0, 0.2, 7.2);
 
 const hemi = new THREE.HemisphereLight(0xc4f1ff, 0x1c3320, 1.15); scene.add(hemi);
@@ -421,6 +439,9 @@ function contactShadow(w, d) {
 const fish = [];
 const school = { target:new THREE.Vector3(), timer:0 };
 let speedScale = 1;
+// Fish shrink a little in a narrow tank (the framed window view) so it doesn't feel crowded
+let fishScale = 1;
+const updateFishScale = () => { fishScale = clamp(visibleSize(0).w / 9.0, 0.72, 1); };
 
 // Depth softening: the farther from the camera, the softer the texture (moving-away illusion).
 // Values are mipmap levels of blur: 0 = sharp, 2 = quarter detail.
@@ -513,6 +534,7 @@ class Fish {
 
     this.root.position.copy(p);
     this.root.rotation.set(-this.yawRate * 0.10, this.yaw, this.pitch);
+    this.root.scale.setScalar(fishScale);
 
     const effort = this.speed / (d.cruise * Math.max(0.25, speedScale)) + Math.abs(this.yawRate) * 0.6;
     this.phase += dt * 6.2832 * d.tailHz * Math.max(0.35, speedScale) * (0.55 + 0.6 * effort);
@@ -1081,7 +1103,18 @@ const syncQuality = () => { $('bQuality').textContent = 'Quality: ' + (settings.
 $('bQuality').onclick = () => { settings.quality = settings.quality === 'sharp' ? 'auto' : 'sharp'; save(); syncQuality(); perfAcc = 2; };
 syncQuality();
 $('bStats').onclick = (e) => { showStats = !showStats; e.currentTarget.setAttribute('aria-pressed', String(showStats)); statusEl.classList.toggle('gone', !showStats); };
-$('bFull').onclick = async () => { try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (_) {} };
+// Fullscreen fills the screen; if the browser refuses (some TV browsers), the tank still fills the window.
+const syncFull = () => { $('bFull').textContent = document.body.classList.contains('fill') ? 'Exit fullscreen' : 'Fullscreen'; };
+$('bFull').onclick = async () => {
+  const on = !document.body.classList.contains('fill');
+  document.body.classList.toggle('fill', on);
+  syncFull();
+  try {
+    if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen();
+    else if (!on && document.fullscreenElement) await document.exitFullscreen();
+  } catch (_) {}
+};
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('fill'); syncFull(); });
 $('rClose').onclick = () => setRadioOpen(false);
 $('rPlay').onclick = () => playRadio();
 $('rDefault').onclick = () => { $('rUrl').value = DEFAULT_RADIO; playRadio(DEFAULT_RADIO); };
@@ -1112,8 +1145,9 @@ document.addEventListener('visibilitychange', () => {
 // pointer: gentle parallax, and fish dart away from a cursor that comes close
 const pointer = { x:0, y:0, active:false, ndc:new THREE.Vector2() };
 addEventListener('pointermove', (e) => {
-  pointer.x = e.clientX / innerWidth - 0.5; pointer.y = e.clientY / innerHeight - 0.5;
-  pointer.ndc.set(pointer.x * 2, -pointer.y * 2); pointer.active = true;
+  const r = wrap.getBoundingClientRect();
+  pointer.x = (e.clientX - r.left) / r.width - 0.5; pointer.y = (e.clientY - r.top) / r.height - 0.5;
+  pointer.ndc.set(pointer.x * 2, -pointer.y * 2); pointer.active = Math.abs(pointer.x) <= 0.5 && Math.abs(pointer.y) <= 0.5;
 });
 document.addEventListener('pointerleave', () => { pointer.active = false; });
 const tmpV = new THREE.Vector3();
@@ -1128,14 +1162,17 @@ function scareCheck() {
 }
 
 function onResize() {
-  camera.aspect = innerWidth / innerHeight;
+  const v = view();
+  camera.aspect = v.w / v.h;
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(v.w, v.h, false);
   TANK.halfW = Math.max(1.4, visibleSize(0).w / 2 - 0.7);
+  updateFishScale();
   applyScene(settings.scene);
   placePlants();
 }
 addEventListener('resize', onResize);
+new ResizeObserver(onResize).observe(wrap);
 
 // ===================================================================
 //  MAIN LOOP — resolution adjusts itself to keep motion smooth
@@ -1150,7 +1187,8 @@ function tick() {
   perfAcc += raw; perfFrames++;
   if (perfAcc > 2) {
     const ms = perfAcc / perfFrames * 1000; fps = 1000 / ms;
-    const minPR = Math.min(MAX_PR, Math.max(0.5, 1100 / innerWidth));   // never render narrower than ~1100px
+    const vw = view().w;
+    const minPR = Math.min(MAX_PR, Math.max(0.5, Math.min(1100, vw) / vw));   // never render narrower than ~1100px (or the tank's own width)
     if (settings.quality === 'sharp') { if (pixelRatio !== MAX_PR) { pixelRatio = MAX_PR; renderer.setPixelRatio(pixelRatio); } }
     else if (ms > 26 && pixelRatio > minPR) { pixelRatio = Math.max(minPR, pixelRatio - 0.05); renderer.setPixelRatio(pixelRatio); }
     else if (ms < 18 && pixelRatio < MAX_PR) { pixelRatio = Math.min(MAX_PR, pixelRatio + 0.05); renderer.setPixelRatio(pixelRatio); }
@@ -1190,7 +1228,7 @@ function tick() {
   }
 
   if ((idleTimer -= dt) <= 0 && !document.body.classList.contains('idle')) goIdle();
-  if (showStats) statusEl.textContent = `${fps.toFixed(0)} fps · ${Math.round(innerWidth * pixelRatio)}×${Math.round(innerHeight * pixelRatio)} · ${fish.length} fish`;
+  if (showStats) statusEl.textContent = `${fps.toFixed(0)} fps · ${Math.round(view().w * pixelRatio)}×${Math.round(view().h * pixelRatio)} · ${fish.length} fish`;
 
   causticPass();
   renderer.render(scene, camera);
@@ -1201,6 +1239,7 @@ window.__aq = { camera, fish, scene, depthBlur, setLight, applyScene, plants, pl
 
 (async () => {
   TANK.halfW = Math.max(1.4, visibleSize(0).w / 2 - 0.7);
+  updateFishScale();
   setLight(settings.light);
   syncSound();
   try {
