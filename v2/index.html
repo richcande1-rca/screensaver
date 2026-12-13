@@ -47,6 +47,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
     <button id="bSound" type="button" aria-pressed="false">Bubble sound: Off</button>
     <button id="bRadio" type="button" aria-pressed="false">♪ Radio</button>
     <button id="bFull" type="button">Fullscreen</button>
+    <button id="bQuality" type="button">Quality: Auto</button>
     <button id="bStats" type="button" aria-pressed="false">Stats</button>
   </div>
   <div class="row">
@@ -132,7 +133,7 @@ const TANK = { halfW:3.4, z:[-1.8, 1.1] };   // halfW is recomputed from the scr
 //  SETTINGS (remembered on this device)
 // ===================================================================
 const KEY = 'ambientAquarium3d.v1';
-const settings = Object.assign({ light:'day', scene:'classic', sound:false, speed:100, bubbles:60, volume:60, radioUrl:'https://www.youtube.com/watch?v=bitGzQcK4w4' },
+const settings = Object.assign({ light:'day', scene:'classic', sound:false, speed:100, bubbles:60, volume:60, quality:'auto', radioUrl:'https://www.youtube.com/watch?v=bitGzQcK4w4' },
   (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } })());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (_) {} };
 
@@ -176,9 +177,11 @@ function loadTex(src) {
   return texCache.get(src);
 }
 
-const CAUSTIC_GLSL = `
-float caustic(vec2 q, float t){
-  vec2 p = mod(q, 6.2832) - 250.0;
+// Water light pattern: computed once per frame into a small tiling texture
+// (cheap), then every surface just samples it.
+const CAUSTIC_SRC = `
+float causticCalc(vec2 q, float t){
+  vec2 p = q - 250.0;
   vec2 i = p; float c = 1.0;
   for (int n = 0; n < 3; n++) {
     float tt = t * (1.0 - 3.5 / float(n + 1));
@@ -190,6 +193,24 @@ float caustic(vec2 q, float t){
   return clamp(pow(abs(c), 8.0), 0.0, 1.0);
 }
 `;
+const causticRT = new THREE.WebGLRenderTarget(256, 256, { wrapS:THREE.RepeatWrapping, wrapT:THREE.RepeatWrapping, depthBuffer:false });
+const causticPass = (() => {
+  const mat = new THREE.ShaderMaterial({
+    uniforms:{ uTime:U.time },
+    vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader:'uniform float uTime; varying vec2 vUv;\n' + CAUSTIC_SRC + 'void main(){ float c = causticCalc(vUv * 6.2832, uTime * 0.35); gl_FragColor = vec4(c, c, c, 1.0); }',
+    depthTest:false, depthWrite:false,
+  });
+  const sc = new THREE.Scene();
+  sc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+  const cam = new THREE.Camera();
+  return () => { renderer.setRenderTarget(causticRT); renderer.render(sc, cam); renderer.setRenderTarget(null); };
+})();
+U.causTex = { value:causticRT.texture };
+const CAUSTIC_GLSL = `
+uniform sampler2D uCausTex;
+float caustic(vec2 q, float t){ return texture2D(uCausTex, q / 6.2832).r; }
+`;
 
 // ===================================================================
 //  BACKDROP — the painted tank, graded live by the light mode
@@ -197,7 +218,7 @@ float caustic(vec2 q, float t){
 const wallU = { uTint:{ value:new THREE.Vector3(1,1,1) }, uSat:{ value:1 }, uBright:{ value:1 }, uHue:{ value:0 } };
 const wallMat = new THREE.MeshBasicMaterial({ fog:false, toneMapped:false });
 wallMat.onBeforeCompile = (sh) => {
-  Object.assign(sh.uniforms, wallU, { uTime:U.time, uCaus:U.caustic });
+  Object.assign(sh.uniforms, wallU, { uTime:U.time, uCaus:U.caustic, uCausTex:U.causTex });
   sh.vertexShader = 'varying vec2 vP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position.xy * 8.0;');
   sh.fragmentShader = `uniform float uTime, uCaus, uSat, uBright, uHue; uniform vec3 uTint; varying vec2 vP;
 vec3 hueRot(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
@@ -338,7 +359,7 @@ function buildBody(img, facing, thick, N) {
 function swimMaterial(tex, u) {
   const mat = new THREE.MeshStandardMaterial({ map:tex, roughness:0.38, metalness:0, alphaTest:0.2, alphaToCoverage:true });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, { uTime:U.time, uCaus:U.caustic });
+    Object.assign(sh.uniforms, u, { uTime:U.time, uCaus:U.caustic, uCausTex:U.causTex });
     sh.vertexShader = `attribute float aS;
 uniform float uPhase, uAmp, uWaves, uBend, uSdir;
 varying vec3 vWPos;
@@ -573,7 +594,7 @@ function rigCrab(geo) {
 function crabMaterial(tex, u) {
   const mat = new THREE.MeshStandardMaterial({ map:tex, roughness:0.32, metalness:0, alphaTest:0.2, alphaToCoverage:true });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, { uTime:U.time, uCaus:U.caustic });
+    Object.assign(sh.uniforms, u, { uTime:U.time, uCaus:U.caustic, uCausTex:U.causTex });
     sh.vertexShader = `attribute vec4 aReg; attribute float aEye;
 uniform float uStep, uWalk, uClawL, uClawR, uEyeT;
 uniform vec2 uPivL, uPivR;
@@ -1042,6 +1063,9 @@ $('bLight').onclick = () => setLight(LIGHT_ORDER[(LIGHT_ORDER.indexOf(settings.l
 $('bBg').onclick = () => applyScene(SCENES[(SCENES.findIndex((s) => s.id === settings.scene) + 1) % SCENES.length].id);
 $('bSound').onclick = () => { settings.sound = !settings.sound; save(); syncSound(); };
 $('bRadio').onclick = () => setRadioOpen($('radio').classList.contains('gone'));
+const syncQuality = () => { $('bQuality').textContent = 'Quality: ' + (settings.quality === 'sharp' ? 'Sharp' : 'Auto'); };
+$('bQuality').onclick = () => { settings.quality = settings.quality === 'sharp' ? 'auto' : 'sharp'; save(); syncQuality(); perfAcc = 2; };
+syncQuality();
 $('bStats').onclick = (e) => { showStats = !showStats; e.currentTarget.setAttribute('aria-pressed', String(showStats)); statusEl.classList.toggle('gone', !showStats); };
 $('bFull').onclick = async () => { try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (_) {} };
 $('rClose').onclick = () => setRadioOpen(false);
@@ -1112,8 +1136,10 @@ function tick() {
   perfAcc += raw; perfFrames++;
   if (perfAcc > 2) {
     const ms = perfAcc / perfFrames * 1000; fps = 1000 / ms;
-    if (ms > 24 && pixelRatio > 0.5) { pixelRatio = Math.max(0.5, pixelRatio - 0.1); renderer.setPixelRatio(pixelRatio); }
-    else if (ms < 15 && pixelRatio < MAX_PR) { pixelRatio = Math.min(MAX_PR, pixelRatio + 0.05); renderer.setPixelRatio(pixelRatio); }
+    const minPR = Math.min(MAX_PR, Math.max(0.5, 1100 / innerWidth));   // never render narrower than ~1100px
+    if (settings.quality === 'sharp') { if (pixelRatio !== MAX_PR) { pixelRatio = MAX_PR; renderer.setPixelRatio(pixelRatio); } }
+    else if (ms > 26 && pixelRatio > minPR) { pixelRatio = Math.max(minPR, pixelRatio - 0.05); renderer.setPixelRatio(pixelRatio); }
+    else if (ms < 18 && pixelRatio < MAX_PR) { pixelRatio = Math.min(MAX_PR, pixelRatio + 0.05); renderer.setPixelRatio(pixelRatio); }
     perfAcc = 0; perfFrames = 0;
   }
 
@@ -1152,6 +1178,7 @@ function tick() {
   if ((idleTimer -= dt) <= 0 && !document.body.classList.contains('idle')) goIdle();
   if (showStats) statusEl.textContent = `${fps.toFixed(0)} fps · ${Math.round(innerWidth * pixelRatio)}×${Math.round(innerHeight * pixelRatio)} · ${fish.length} fish`;
 
+  causticPass();
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
 }
