@@ -104,7 +104,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 {
 // Bump with every change and add a line to CHANGELOG.md in the same commit.
-const APP_VERSION = '2.1.6';
+const APP_VERSION = '2.1.7';
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = 'Ambient Aquarium v' + APP_VERSION;
 const statusEl = $('status');
@@ -156,9 +156,11 @@ const TANK = { halfW:3.4, z:[-1.8, 1.1] };   // halfW is recomputed from the scr
 //  SETTINGS (remembered on this device)
 // ===================================================================
 const KEY = 'ambientAquarium3d.v1';
-const settings = Object.assign({ light:'day', scene:'classic', sound:false, speed:100, bubbles:60, volume:60, quality:'auto', radioUrl:'https://www.youtube.com/watch?v=bitGzQcK4w4' },
+const settings = Object.assign({ light:'day', scene:'classic', sound:false, speed:100, bubbles:60, volume:60, quality:'auto', radioUrl:'https://www.youtube.com/watch?v=cIwDLN2X6Rs&list=RDJEbbDOYC4xY&index=14' },
   (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } })());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (_) {} };
+// 2.1.7: devices still on the old default station move to the new one; a station the person pasted is kept
+if (settings.radioUrl === 'https://www.youtube.com/watch?v=bitGzQcK4w4') { settings.radioUrl = 'https://www.youtube.com/watch?v=cIwDLN2X6Rs&list=RDJEbbDOYC4xY&index=14'; save(); }
 
 // ===================================================================
 //  RENDERER / SCENE
@@ -1132,7 +1134,7 @@ function updateVolume() { if (audio.gain && audio.ctx) audio.gain.gain.setTarget
 // ===================================================================
 //  RADIO (YouTube embed)
 // ===================================================================
-const DEFAULT_RADIO = 'https://www.youtube.com/watch?v=bitGzQcK4w4';
+const DEFAULT_RADIO = 'https://www.youtube.com/watch?v=cIwDLN2X6Rs&list=RDJEbbDOYC4xY&index=14';
 function embedUrl(raw) {
   const input = String(raw || '').trim(); if (!input) return null;
   const clean = (v) => String(v || '').replace(/[^a-zA-Z0-9_-]/g, '');

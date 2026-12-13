@@ -3,6 +3,11 @@
 The version shown in the control panel matches the top entry here.
 Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
 
+## 2.1.7 — 2026-12-13
+
+- **New default radio station:** `https://www.youtube.com/watch?v=cIwDLN2X6Rs&list=RDJEbbDOYC4xY&index=14` (starts on that video and continues through its YouTube mix). Used by the Default button and for first-time visitors. Devices that had the old default saved move to the new one; a station someone pasted themselves is kept.
+- Not verified here: YouTube's auto-generated mixes (`RD…`) sometimes play only the first video when embedded.
+
 ## 2.1.6 — 2026-12-13
 
 - **Far-left plant (plant1) sits lower in fullscreen**: its base sinks 14% of the screen height below the edge (was 7.8%), hiding the root clump that showed there. Framed tank and the other plants unchanged.
