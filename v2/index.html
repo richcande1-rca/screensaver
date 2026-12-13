@@ -374,6 +374,8 @@ varying vec3 vWPos;
   transformed.z += uAmp * sw * sin(ang) + uBend * aS * aS;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
   vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    sh.fragmentShader = 'uniform float uBlur;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+      '#ifdef USE_MAP\n  diffuseColor *= texture2D(map, vMapUv, uBlur);\n#endif');
     waterLight(sh);
   };
   return mat;
@@ -388,7 +390,7 @@ varying vec3 vWPos;
   outgoingLight += diffuseColor.rgb * cz * 0.55 * lift * uCaus;
   #include <opaque_fragment>`);
 }
-const swimUniforms = (amp, waves, facing) => ({ uPhase:{ value:0 }, uAmp:{ value:amp }, uWaves:{ value:waves }, uBend:{ value:0 }, uSdir:{ value: facing === -1 ? 1 : -1 } });
+const swimUniforms = (amp, waves, facing) => ({ uBlur:{ value:0 }, uPhase:{ value:0 }, uAmp:{ value:amp }, uWaves:{ value:waves }, uBend:{ value:0 }, uSdir:{ value: facing === -1 ? 1 : -1 } });
 
 const bodyCache = new Map();
 function body(name, facing, thick, grid) {
@@ -419,6 +421,15 @@ function contactShadow(w, d) {
 const fish = [];
 const school = { target:new THREE.Vector3(), timer:0 };
 let speedScale = 1;
+
+// Depth softening: the farther from the camera, the softer the texture (moving-away illusion).
+// Values are mipmap levels of blur: 0 = sharp, 2 = quarter detail.
+const DEPTH_BLUR = { sharpUntil:6.4, fullAt:9.2, max:2.3 };
+function depthBlur(p) {
+  const d = camera.position.distanceTo(p);
+  const k = clamp((d - DEPTH_BLUR.sharpUntil) / (DEPTH_BLUR.fullAt - DEPTH_BLUR.sharpUntil), 0, 1);
+  return k * k * DEPTH_BLUR.max;
+}
 
 class Fish {
   constructor(def, facing, built) {
@@ -507,6 +518,7 @@ class Fish {
     this.phase += dt * 6.2832 * d.tailHz * Math.max(0.35, speedScale) * (0.55 + 0.6 * effort);
     this.u.uPhase.value = this.phase;
     this.u.uAmp.value = d.amp * (0.65 + 0.45 * Math.min(1.8, effort));
+    this.u.uBlur.value = depthBlur(p);
     const bendTarget = this.yawRate * 0.11 * (this.facing === -1 ? 1 : -1);
     this.u.uBend.value += (bendTarget - this.u.uBend.value) * ease(3, dt);
   }
@@ -667,7 +679,8 @@ async function spawnProps() {
     shadow:contactShadow(cw * 1.1, 0.45),
   };
   const db = await body('diver', 1, 0.42, 90);
-  const dm = new THREE.Mesh(db.geo, swimMaterial(db.tex, swimUniforms(0, 1, 1)));
+  const du = swimUniforms(0, 1, 1);
+  const dm = new THREE.Mesh(db.geo, swimMaterial(db.tex, du));
   const dw = 1.15, DX = 2.0, DZ = -0.9;
   dm.scale.setScalar(dw);
   const dh = db.aspect * dw;
@@ -675,6 +688,7 @@ async function spawnProps() {
   dm.rotation.y = -0.3;
   scene.add(dm);
   const ds = contactShadow(dw * 1.3, 0.6); ds.position.set(DX, FLOOR_Y + 0.01, DZ + 0.05);
+  du.uBlur.value = depthBlur(dm.position);
   diver = { mesh:dm, helmet:new THREE.Vector3(DX + dw * 0.05, FLOOR_Y + dh * 0.93, DZ) };
 }
 // Claw angles (radians) for each pose. Positive swings the claw up and outward on its own side.
@@ -1183,7 +1197,7 @@ function tick() {
   requestAnimationFrame(tick);
 }
 
-window.__aq = { camera, fish, scene, setLight, applyScene, plants, plantU, crabAlarm, crabNext, get crab(){ return crab; } };
+window.__aq = { camera, fish, scene, depthBlur, setLight, applyScene, plants, plantU, crabAlarm, crabNext, get crab(){ return crab; } };
 
 (async () => {
   TANK.halfW = Math.max(1.4, visibleSize(0).w / 2 - 0.7);
