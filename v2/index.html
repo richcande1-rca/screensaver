@@ -104,7 +104,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 {
 // Bump with every change and add a line to CHANGELOG.md in the same commit.
-const APP_VERSION = '2.1.10';
+const APP_VERSION = '2.2.0';
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = 'Ambient Aquarium v' + APP_VERSION;
 const statusEl = $('status');
@@ -119,9 +119,14 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 //  CONFIG — everything tunable lives in these tables
 // ===================================================================
 const SCENES = [
-  { id:'classic', label:'Classic', wide:'assets/bg-classic.webp', tall:'assets/bg-classic-tall.webp' },
-  { id:'rocky',   label:'Rocky',   wide:'assets/bg-rocky.webp',   tall:'assets/bg-rocky-tall.webp' },
-  { id:'sandy',   label:'Sandy',   wide:'assets/bg-sandy.webp',   tall:'assets/bg-sandy.webp' },
+  // floor / floorTall: where the open gravel is in each painting, as image fractions
+  // (v = walk line, measured down from the top; u = left and right limits of the open floor)
+  { id:'classic', label:'Classic', wide:'assets/bg-classic.webp', tall:'assets/bg-classic-tall.webp',
+    floor:{ v:0.88, u:[0.28, 0.70] }, floorTall:{ v:0.82, u:[0.28, 0.75] } },
+  { id:'rocky',   label:'Rocky',   wide:'assets/bg-rocky.webp',   tall:'assets/bg-rocky-tall.webp',
+    floor:{ v:0.74, u:[0.30, 0.68] }, floorTall:{ v:0.69, u:[0.32, 0.72] } },
+  { id:'sandy',   label:'Sandy',   wide:'assets/bg-sandy.webp',   tall:'assets/bg-sandy.webp',
+    floor:{ v:0.86, u:[0.22, 0.80] }, floorTall:{ v:0.86, u:[0.22, 0.80] } },
 ];
 
 // facing: which way the head points in the PNG (-1 left, 1 right)
@@ -293,7 +298,30 @@ async function applyScene(id) {
   wallMat.map = tex; wallMat.needsUpdate = true;
   wallAspect = tex.image.width / tex.image.height;
   fitWall();
+  updateFloor(camera.aspect < 1 ? s.floorTall : s.floor);
+  placeDiver();
 }
+
+// The crab and diver stand on the painted floor, wherever the current crop puts it on screen.
+// A point of the painting (u, v) is projected from the camera onto the depth the object stands at.
+const CAM_BASE = new THREE.Vector3(0, 0.2, 7.2);
+const FLOOR = { map:null, crab:{ y:FLOOR_Y, x:[-2, 2] }, diverY:FLOOR_Y };
+function paintedToDepth(u, v, z) {
+  const W = new THREE.Vector3((u - 0.5) * wall.scale.x, wall.position.y + (0.5 - v) * wall.scale.y, wall.position.z);
+  const k = (CAM_BASE.z - z) / (CAM_BASE.z - W.z);
+  return new THREE.Vector3(CAM_BASE.x + (W.x - CAM_BASE.x) * k, CAM_BASE.y + (W.y - CAM_BASE.y) * k, z);
+}
+function updateFloor(map) {
+  if (map) FLOOR.map = map;
+  const m = FLOOR.map; if (!m) return;
+  const cz = crab ? crab.z : 0.15;
+  const L = paintedToDepth(m.u[0], m.v, cz), R = paintedToDepth(m.u[1], m.v, cz);
+  FLOOR.crab.y = L.y; FLOOR.crab.x = [L.x, R.x];
+  FLOOR.diverY = paintedToDepth(0.5, m.v, DIVER.z).y;
+  FLOOR.diverX = [paintedToDepth(m.u[0], m.v, DIVER.z).x, paintedToDepth(m.u[1], m.v, DIVER.z).x];
+  if (crab) { crab.x = clamp(crab.x, FLOOR.crab.x[0] + crab.w / 2, FLOOR.crab.x[1] - crab.w / 2); crab.target = clamp(crab.target, FLOOR.crab.x[0] + crab.w / 2, FLOOR.crab.x[1] - crab.w / 2); }
+}
+const crabRange = () => [FLOOR.crab.x[0] + (crab ? crab.w / 2 : 0.5), FLOOR.crab.x[1] - (crab ? crab.w / 2 : 0.5)];
 
 // ===================================================================
 //  INFLATE A SPRITE INTO A 3D BODY
@@ -595,8 +623,8 @@ function updateSchool(dt) {
 // soft ones (bubble columns, as on the original page) are only steered around.
 function obstacles() {
   const list = [];
-  if (diver) list.push({ x:diver.mesh.position.x, z:diver.mesh.position.z, y0:FLOOR_Y, y1:diver.top, r:diver.r, solid:true });
-  if (crab) list.push({ x:crab.x, z:crab.z, y0:FLOOR_Y, y1:FLOOR_Y + crab.h, r:crab.w * 0.5, solid:true });
+  if (diver) list.push({ x:diver.mesh.position.x, z:diver.mesh.position.z, y0:diver.floor, y1:diver.top, r:diver.r, solid:true });
+  if (crab) list.push({ x:crab.x, z:crab.z, y0:FLOOR.crab.y, y1:FLOOR.crab.y + crab.h, r:crab.w * 0.5, solid:true });
   const air = airstoneX();
   list.push({ x:air.x, z:AIRSTONE_Z, y0:-99, y1:99, r:0.22, solid:false });
   list.push({ x:-air.x, z:AIRSTONE_Z, y0:-99, y1:99, r:0.22, solid:false });
@@ -727,7 +755,7 @@ let puffNext = 0;
 function emitPuff(x, z) {
   const p = puffs[puffNext++ % puffs.length];
   p.age = 0; p.life = rand(0.7, 1.1); p.vx = rand(-0.08, 0.08);
-  p.sp.position.set(x, FLOOR_Y + 0.04, z + rand(-0.08, 0.14));
+  p.sp.position.set(x, FLOOR.crab.y + 0.04, z + rand(-0.08, 0.14));
   p.sp.visible = true;
 }
 function updatePuffs(dt) {
@@ -759,6 +787,7 @@ async function spawnProps() {
     clawL:0, clawR:0, lift:0, tilt:0, pick:0, eye:0, eyeTimer:1, puffTimer:0, alarmCool:0,
     shadow:contactShadow(cw * 1.1, 0.45),
   };
+  updateFloor();   // keep the crab on this scene's open floor from the start
   const db = await body('diver', 1, 0.42, 90);
   const du = swimUniforms(0, 1, 1);
   const dm = new THREE.Mesh(db.geo, swimMaterial(db.tex, du));
@@ -776,13 +805,16 @@ function placeDiver() {
   const W = view().w, v = visibleSize(DIVER.z);
   const px = Math.min(DIVER.share * W, Math.max(DIVER.capPx, DIVER.bigShare * W));
   const across = document.body.classList.contains('fill') ? DIVER.acrossFull : DIVER.across;
-  const dw = (px / W) * v.w, dh = diver.aspect * dw, x = (across - 0.5) * v.w;
+  const dw = (px / W) * v.w, dh = diver.aspect * dw;
+  let x = (across - 0.5) * v.w;
+  if (FLOOR.diverX) x = clamp(x, FLOOR.diverX[0] + dw * 0.6, FLOOR.diverX[1] - dw * 0.6);
+  const fy = FLOOR.diverY;
   diver.mesh.scale.setScalar(dw);
-  diver.mesh.position.set(x, FLOOR_Y + dh / 2 - 0.04 * dw, DIVER.z);
+  diver.mesh.position.set(x, fy + dh / 2 - 0.04 * dw, DIVER.z);
   diver.shadow.scale.set(dw * 1.3, dw * 0.52, 1);
-  diver.shadow.position.set(x, FLOOR_Y + 0.01, DIVER.z + 0.05);
-  diver.top = FLOOR_Y + dh; diver.r = dw * 0.42;
-  diver.helmet.set(x + dw * 0.05, FLOOR_Y + dh * 0.93, DIVER.z);
+  diver.shadow.position.set(x, fy + 0.01, DIVER.z + 0.05);
+  diver.top = fy + dh; diver.r = dw * 0.42; diver.floor = fy;
+  diver.helmet.set(x + dw * 0.05, fy + dh * 0.93, DIVER.z);
 }
 // Claw angles (radians) for each pose. Positive swings the claw up and outward on its own side.
 const CLAW_UP_L = -1, CLAW_UP_R = -1;
@@ -791,7 +823,9 @@ function crabNext(c) {
   if (r < 0.5) {
     c.state = 'walk';
     let tx = c.x;
-    for (let k = 0; k < 6 && Math.abs(tx - c.x) < 0.8; k++) tx = rand(-TANK.halfW * 0.8, TANK.halfW * 0.8);
+    const [lo, hi] = crabRange();
+    for (let k = 0; k < 6 && Math.abs(tx - c.x) < 0.8; k++) tx = rand(lo, hi);
+    tx = clamp(tx, lo, hi);
     c.target = tx; c.burst = rand(0.6, 1.4); c.cruise = rand(0.32, 0.5);
     c.t = 20;
   } else if (r < 0.85) { c.state = 'pick'; c.t = rand(3, 7); c.pick = 0; }
@@ -800,7 +834,8 @@ function crabNext(c) {
 function crabAlarm(c, fromX) {
   if (c.alarmCool > 0 || c.state === 'display') return;
   c.state = 'display'; c.t = 1.5; c.alarmCool = 7;
-  c.fleeTo = clamp(c.x + Math.sign(c.x - fromX || 1) * rand(1.4, 2.4), -TANK.halfW * 0.85, TANK.halfW * 0.85);
+  const [lo, hi] = crabRange();
+  c.fleeTo = clamp(c.x + Math.sign(c.x - fromX || 1) * rand(1.4, 2.4), lo, hi);
 }
 function updateCrab(dt) {
   if (!crab || window.__aq.crabHold) return;
@@ -810,10 +845,10 @@ function updateCrab(dt) {
   // something big coming close? a fish low in the tank, or the cursor
   if (c.state !== 'display' && c.alarmCool <= 0) {
     for (const f of fish) {
-      if (f.size > 0.8 && Math.abs(f.pos.x - c.x) < 0.9 && Math.abs(f.pos.z - c.z) < 0.9 && f.pos.y < FLOOR_Y + 1.1) { crabAlarm(c, f.pos.x); break; }
+      if (f.size > 0.8 && Math.abs(f.pos.x - c.x) < 0.9 && Math.abs(f.pos.z - c.z) < 0.9 && f.pos.y < FLOOR.crab.y + 1.1) { crabAlarm(c, f.pos.x); break; }
     }
     if (pointer.active && !document.body.classList.contains('idle')) {
-      tmpV.set(c.x, FLOOR_Y + c.h / 2, c.z).project(camera);
+      tmpV.set(c.x, FLOOR.crab.y + c.h / 2, c.z).project(camera);
       const dx = tmpV.x - pointer.ndc.x, dy = (tmpV.y - pointer.ndc.y) / camera.aspect;
       if (dx * dx + dy * dy < 0.02) crabAlarm(c, c.x - dx * 4);
     }
@@ -867,11 +902,11 @@ function updateCrab(dt) {
   c.u.uEyeT.value = c.eye;
 
   const bob = c.walk * Math.abs(Math.sin(c.step * 2)) * 0.012 + (1 - c.walk) * Math.sin(U.time.value * 1.3) * 0.003;
-  c.root.position.set(c.x, FLOOR_Y + c.h / 2 - 0.03 + bob + c.lift, c.z);
+  c.root.position.set(c.x, FLOOR.crab.y + c.h / 2 - 0.03 + bob + c.lift, c.z);
   const wantYaw = c.walk * (c.dir || 0) * 0.22 + Math.sin(U.time.value * 0.17) * 0.1;
   c.yaw += (wantYaw - c.yaw) * ease(2, dt);
   c.root.rotation.set(c.tilt - c.lift * 1.5, c.yaw, c.walk * Math.sin(c.step) * 0.035);
-  c.shadow.position.set(c.x, FLOOR_Y + 0.01, c.z + 0.05);
+  c.shadow.position.set(c.x, FLOOR.crab.y + 0.01, c.z + 0.05);
 
   if (moveSpeed > 0 && (c.puffTimer -= dt) <= 0) {
     emitPuff(c.x - (c.dir || 1) * rand(0.1, 0.4), c.z);
@@ -1389,7 +1424,7 @@ function tick() {
   requestAnimationFrame(tick);
 }
 
-window.__aq = { THREE, camera, fish, scene, depthBlur, fishScale:()=>fishScale, get diver(){ return diver; }, setLight, applyScene, plants, plantU, crabAlarm, crabNext, get crab(){ return crab; } };
+window.__aq = { THREE, FLOOR, camera, fish, scene, depthBlur, fishScale:()=>fishScale, get diver(){ return diver; }, setLight, applyScene, plants, plantU, crabAlarm, crabNext, get crab(){ return crab; } };
 
 (async () => {
   TANK.halfW = Math.max(1.4, visibleSize(0).w / 2 - 0.7);

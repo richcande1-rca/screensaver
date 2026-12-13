@@ -3,6 +3,12 @@
 The version shown in the control panel matches the top entry here.
 Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
 
+## 2.2.0 — 2026-12-13
+
+- **Floor maps per scene.** Each painting (Classic, Rocky, Sandy and the tall versions) now records where its open floor is: the walk line and the left and right limits of the open gravel, path or sand (`floor` / `floorTall` in `SCENES`). On every resize and scene change the 3D floor is placed wherever that line lands on screen for the current crop, so fullscreen and the framed tank both line up.
+- **The crab only walks on the open floor** (including when it flees), so it no longer crosses painted rocks and plants. Tested in all three scenes, framed and fullscreen: it stayed inside the open floor every time.
+- **The diver stands on the same painted floor**, and is kept inside the open floor if his chosen spot falls outside it on some screen shape. Solid zones, contact shadows and sand puffs follow the floor.
+
 ## 2.1.10 — 2026-12-13
 
 - **Diver stands at 62% across in fullscreen** (was 69%), so he no longer looks perched on the pink plant's top leaves. The framed tank keeps him at 69%. Option (a) of three, applied as the recommended one when approval named no option.
