@@ -345,15 +345,19 @@ varying vec3 vWPos;
   transformed.z += uAmp * sw * sin(ang) + uBend * aS * aS;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
   vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
-    sh.fragmentShader = `uniform float uTime, uCaus;
+    waterLight(sh);
+  };
+  return mat;
+}
+// moving caustic light on any lit body (needs vWPos from the vertex shader)
+function waterLight(sh) {
+  sh.fragmentShader = `uniform float uTime, uCaus;
 varying vec3 vWPos;
 ` + CAUSTIC_GLSL + sh.fragmentShader.replace('#include <opaque_fragment>', `
   float cz = caustic(vWPos.xz * 1.1 + vec2(vWPos.y * 0.35, uTime * 0.05), uTime * 0.35);
   float lift = 0.55 + 0.45 * clamp(normal.y * 0.5 + 0.5, 0.0, 1.0);
   outgoingLight += diffuseColor.rgb * cz * 0.55 * lift * uCaus;
   #include <opaque_fragment>`);
-  };
-  return mat;
 }
 const swimUniforms = (amp, waves, facing) => ({ uPhase:{ value:0 }, uAmp:{ value:amp }, uWaves:{ value:waves }, uBend:{ value:0 }, uSdir:{ value: facing === -1 ? 1 : -1 } });
 
@@ -524,14 +528,115 @@ async function spawnFish() {
 //  CRAB + DIVER
 // ===================================================================
 let crab = null, diver = null;
+
+// Crab rig: regions of the sprite (in image coordinates, 0..1) that move on their own.
+// The sprite is a front three-quarter view: legs at both sides, two big orange claws, eye stalks on top.
+const CRAB_RIG = {
+  clawL:{ c:[0.215, 0.56], r:[0.12, 0.30], pivot:[0.28, 0.33] },
+  clawR:{ c:[0.555, 0.70], r:[0.175, 0.27], pivot:[0.62, 0.48] },
+  legL:[0.26, 0.17],     // fades in left of u = 0.26, full left of 0.17
+  legR:[0.66, 0.74],     // fades in right of u = 0.66, full right of 0.74
+  eyes:[[0.33, 0.05], [0.57, 0.10]],
+};
+function rigCrab(geo) {
+  const uv = geo.attributes.uv.array, pos = geo.attributes.position.array, n = uv.length / 2;
+  const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const ell = (u, v, c, r) => 1 - sm(0.75, 1.05, Math.hypot((u - c[0]) / r[0], (v - c[1]) / r[1]));
+  const reg = new Float32Array(n * 4), eye = new Float32Array(n);
+  const R = CRAB_RIG;
+  for (let i = 0; i < n; i++) {
+    const u = uv[i * 2], v = 1 - uv[i * 2 + 1];
+    const cl = ell(u, v, R.clawL.c, R.clawL.r), cr = ell(u, v, R.clawR.c, R.clawR.r);
+    reg[i * 4]     = sm(R.legL[0], R.legL[1], u) * (1 - cl);
+    reg[i * 4 + 1] = sm(R.legR[0], R.legR[1], u) * (1 - cr);
+    reg[i * 4 + 2] = cl;
+    reg[i * 4 + 3] = cr;
+    eye[i] = Math.max(...R.eyes.map((e) => ell(u, v, e, [0.06, 0.09])));
+  }
+  geo.setAttribute('aReg', new THREE.BufferAttribute(reg, 4));
+  geo.setAttribute('aEye', new THREE.BufferAttribute(eye, 1));
+  const pivot = (target) => {      // mesh-space position of the vertex nearest an image point
+    let best = 0, bd = 1e9;
+    for (let i = 0; i < n; i++) { const d = (uv[i*2] - target[0]) ** 2 + (1 - uv[i*2+1] - target[1]) ** 2; if (d < bd) { bd = d; best = i; } }
+    return new THREE.Vector2(pos[best * 3], pos[best * 3 + 1]);
+  };
+  return { pivL:pivot(R.clawL.pivot), pivR:pivot(R.clawR.pivot) };
+}
+function crabMaterial(tex, u) {
+  const mat = new THREE.MeshStandardMaterial({ map:tex, roughness:0.32, metalness:0, alphaTest:0.2, alphaToCoverage:true });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u, { uTime:U.time, uCaus:U.caustic });
+    sh.vertexShader = `attribute vec4 aReg; attribute float aEye;
+uniform float uStep, uWalk, uClawL, uClawR, uEyeT;
+uniform vec2 uPivL, uPivR;
+varying vec3 vWPos;
+vec2 rotAbout(vec2 p, vec2 c, float a){ vec2 d = p - c; float s = sin(a), k = cos(a); return c + vec2(k * d.x - s * d.y, s * d.x + k * d.y); }
+` + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+  objectNormal.xy = rotAbout(objectNormal.xy, vec2(0.0), uClawL * aReg.z + uClawR * aReg.w);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  // legs: a stepping ripple, left and right sides half a stride apart
+  float pL = uStep + position.y * 18.0;
+  float pR = uStep + 3.1416 + position.y * 18.0;
+  transformed.y += uWalk * 0.035 * (aReg.x * max(0.0, sin(pL)) + aReg.y * max(0.0, sin(pR)));
+  transformed.x += uWalk * 0.018 * (-aReg.x * cos(pL) + aReg.y * cos(pR));
+  transformed.z += uWalk * 0.020 * (aReg.x * sin(pL) + aReg.y * sin(pR));
+  // claws swing about their shoulders
+  transformed.xy = mix(transformed.xy, rotAbout(transformed.xy, uPivL, uClawL), aReg.z);
+  transformed.xy = mix(transformed.xy, rotAbout(transformed.xy, uPivR, uClawR), aReg.w);
+  // eye stalks twitch
+  transformed.x += aEye * uEyeT * 0.02;
+  transformed.y += aEye * abs(uEyeT) * 0.012;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    waterLight(sh);
+  };
+  return mat;
+}
+
+// sand puffs kicked up by the crab
+const puffTex = dotTexture([[0,'rgba(255,255,255,.9)'],[0.5,'rgba(255,255,255,.35)'],[1,'rgba(255,255,255,0)']]);
+const puffs = Array.from({ length:12 }, () => {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:puffTex, color:0xcdbb9c, transparent:true, depthWrite:false, opacity:0 }));
+  sp.visible = false; scene.add(sp);
+  return { sp, age:9, life:1 };
+});
+let puffNext = 0;
+function emitPuff(x, z) {
+  const p = puffs[puffNext++ % puffs.length];
+  p.age = 0; p.life = rand(0.7, 1.1); p.vx = rand(-0.08, 0.08);
+  p.sp.position.set(x, FLOOR_Y + 0.04, z + rand(-0.08, 0.14));
+  p.sp.visible = true;
+}
+function updatePuffs(dt) {
+  for (const p of puffs) {
+    if (!p.sp.visible) continue;
+    p.age += dt;
+    const k = p.age / p.life;
+    if (k >= 1) { p.sp.visible = false; continue; }
+    p.sp.position.y += 0.12 * dt; p.sp.position.x += p.vx * dt;
+    p.sp.scale.setScalar(0.08 + 0.3 * Math.sqrt(k));
+    p.sp.material.opacity = 0.32 * (1 - k) * Math.min(1, k * 6);
+    p.sp.material.color.setRGB(0.80, 0.73, 0.61).multiply(SAND_TINT);
+  }
+}
+const SAND_TINT = new THREE.Color(1, 1, 1);
+
 async function spawnProps() {
-  const cb = await body('crab', 1, 0.55, 70);
-  const cm = new THREE.Mesh(cb.geo, swimMaterial(cb.tex, swimUniforms(0, 1, 1)));
+  const cb = await body('crab', 1, 0.55, 80);
+  const geo = cb.geo.clone();
+  const piv = rigCrab(geo);
+  const cu = { uStep:{ value:0 }, uWalk:{ value:0 }, uClawL:{ value:0 }, uClawR:{ value:0 }, uEyeT:{ value:0 }, uPivL:{ value:piv.pivL }, uPivR:{ value:piv.pivR } };
+  const cm = new THREE.Mesh(geo, crabMaterial(cb.tex, cu));
   const cw = 0.95;
   cm.scale.setScalar(cw);
   const root = new THREE.Object3D(); root.add(cm); scene.add(root);
-  crab = { root, h:cb.aspect * cw, x:-0.6, z:0.15, target:-0.6, pause:2, phase:0, shadow:contactShadow(cw * 1.1, 0.45) };
-
+  crab = {
+    root, u:cu, h:cb.aspect * cw, w:cw, x:-0.6, z:0.15, yaw:0,
+    state:'idle', t:2, target:-0.6, speed:0, burst:0, walk:0, step:0,
+    clawL:0, clawR:0, lift:0, tilt:0, pick:0, eye:0, eyeTimer:1, puffTimer:0, alarmCool:0,
+    shadow:contactShadow(cw * 1.1, 0.45),
+  };
   const db = await body('diver', 1, 0.42, 90);
   const dm = new THREE.Mesh(db.geo, swimMaterial(db.tex, swimUniforms(0, 1, 1)));
   const dw = 1.15, DX = 2.0, DZ = -0.9;
@@ -543,24 +648,100 @@ async function spawnProps() {
   const ds = contactShadow(dw * 1.3, 0.6); ds.position.set(DX, FLOOR_Y + 0.01, DZ + 0.05);
   diver = { mesh:dm, helmet:new THREE.Vector3(DX + dw * 0.05, FLOOR_Y + dh * 0.93, DZ) };
 }
+// Claw angles (radians) for each pose. Positive swings the claw up and outward on its own side.
+const CLAW_UP_L = -1, CLAW_UP_R = -1;
+function crabNext(c) {
+  const r = Math.random();
+  if (r < 0.5) {
+    c.state = 'walk';
+    let tx = c.x;
+    for (let k = 0; k < 6 && Math.abs(tx - c.x) < 0.8; k++) tx = rand(-TANK.halfW * 0.8, TANK.halfW * 0.8);
+    c.target = tx; c.burst = rand(0.6, 1.4); c.cruise = rand(0.32, 0.5);
+    c.t = 20;
+  } else if (r < 0.85) { c.state = 'pick'; c.t = rand(3, 7); c.pick = 0; }
+  else { c.state = 'idle'; c.t = rand(1.5, 4); }
+}
+function crabAlarm(c, fromX) {
+  if (c.alarmCool > 0 || c.state === 'display') return;
+  c.state = 'display'; c.t = 1.5; c.alarmCool = 7;
+  c.fleeTo = clamp(c.x + Math.sign(c.x - fromX || 1) * rand(1.4, 2.4), -TANK.halfW * 0.85, TANK.halfW * 0.85);
+}
 function updateCrab(dt) {
-  if (!crab) return;
-  const c = crab;
-  if (c.pause > 0) {
-    c.pause -= dt;
-    if (c.pause <= 0) c.target = clamp(c.x + rand(-1.8, 1.8), -TANK.halfW * 0.8, TANK.halfW * 0.8);
-  } else {
-    const dx = c.target - c.x, stepX = 0.32 * speedScale * dt;
-    if (Math.abs(dx) <= stepX) { c.x = c.target; c.pause = rand(1.5, 5); }
-    else c.x += Math.sign(dx) * stepX;
+  if (!crab || window.__aq.crabHold) return;
+  const c = crab, sp = speedScale;
+  c.t -= dt * sp; c.alarmCool -= dt;
+
+  // something big coming close? a fish low in the tank, or the cursor
+  if (c.state !== 'display' && c.alarmCool <= 0) {
+    for (const f of fish) {
+      if (f.size > 0.8 && Math.abs(f.pos.x - c.x) < 0.9 && Math.abs(f.pos.z - c.z) < 0.9 && f.pos.y < FLOOR_Y + 1.1) { crabAlarm(c, f.pos.x); break; }
+    }
+    if (pointer.active && !document.body.classList.contains('idle')) {
+      tmpV.set(c.x, FLOOR_Y + c.h / 2, c.z).project(camera);
+      const dx = tmpV.x - pointer.ndc.x, dy = (tmpV.y - pointer.ndc.y) / camera.aspect;
+      if (dx * dx + dy * dy < 0.02) crabAlarm(c, c.x - dx * 4);
+    }
   }
-  const walking = c.pause <= 0;
-  c.phase += dt * (walking ? 11 : 1.5);
-  const lift = walking ? Math.abs(Math.sin(c.phase)) * 0.025 : Math.sin(c.phase) * 0.004;
-  c.root.position.set(c.x, FLOOR_Y + c.h / 2 - 0.03 + lift, c.z);
-  c.root.rotation.z = walking ? Math.sin(c.phase * 0.5) * 0.05 : 0;
-  c.root.rotation.y = Math.sin(c.phase * 0.13) * 0.12;
+
+  let wantWalk = 0, wantL = 0, wantR = 0, wantLift = 0, wantTilt = 0, moveSpeed = 0;
+  if (c.state === 'walk' || c.state === 'flee') {
+    // scuttle in bursts with short freezes, like the real thing
+    c.burst -= dt * sp;
+    if (c.burst < -rand(0.15, 0.5)) c.burst = rand(0.6, 1.4);
+    const fast = c.state === 'flee';
+    moveSpeed = c.burst > 0 || fast ? (fast ? 0.95 : c.cruise) : 0;
+    const dx = c.target - c.x, stepX = moveSpeed * sp * dt;
+    if (Math.abs(dx) <= stepX) { c.x = c.target; c.state = 'idle'; c.t = rand(1, 3); }
+    else c.x += Math.sign(dx) * stepX;
+    wantWalk = moveSpeed > 0 ? 1 : 0;
+    wantL = wantR = 0.12;                       // claws tucked while moving
+    c.dir = Math.sign(dx);
+  } else if (c.state === 'pick') {
+    // feeding: claws take turns dipping to the sand and lifting to the mouth
+    c.pick += dt * sp * 2.4;
+    const a = Math.sin(c.pick), b = Math.sin(c.pick + Math.PI);
+    wantL = a > 0 ? -0.28 * a : 0.32 * -a * 0.6;
+    wantR = b > 0 ? -0.24 * b : 0.28 * -b * 0.6;
+    wantTilt = 0.08;
+  } else if (c.state === 'display') {
+    // threat pose: rear up with claws spread, then run
+    wantL = wantR = 0.58 + Math.sin(c.t * 18) * 0.05;
+    wantLift = 0.06;
+    if (c.t <= 0) { c.state = 'flee'; c.target = c.fleeTo; c.burst = 3; }
+  }
+  if ((c.state === 'idle' || c.state === 'pick') && c.t <= 0) crabNext(c);
+
+  const k = ease(9, dt), kc = ease(c.state === 'display' ? 14 : 6, dt);
+  c.walk += (wantWalk - c.walk) * ease(12, dt);
+  c.clawL += (wantL - c.clawL) * kc;
+  c.clawR += (wantR - c.clawR) * kc;
+  c.lift += (wantLift - c.lift) * k;
+  c.tilt += (wantTilt - c.tilt) * ease(3, dt);
+  c.step += dt * sp * (moveSpeed > 0 ? 9 + moveSpeed * 14 : 0);
+
+  // eye stalks: an occasional quick look around
+  c.eyeTimer -= dt;
+  if (c.eyeTimer <= 0) { c.eyeGoal = rand(-1, 1); c.eyeTimer = rand(0.6, 3); }
+  c.eye += ((c.eyeGoal || 0) - c.eye) * ease(10, dt);
+
+  c.u.uStep.value = c.step;
+  c.u.uWalk.value = c.walk;
+  c.u.uClawL.value = c.clawL * CLAW_UP_L;
+  c.u.uClawR.value = c.clawR * CLAW_UP_R;
+  c.u.uEyeT.value = c.eye;
+
+  const bob = c.walk * Math.abs(Math.sin(c.step * 2)) * 0.012 + (1 - c.walk) * Math.sin(U.time.value * 1.3) * 0.003;
+  c.root.position.set(c.x, FLOOR_Y + c.h / 2 - 0.03 + bob + c.lift, c.z);
+  const wantYaw = c.walk * (c.dir || 0) * 0.22 + Math.sin(U.time.value * 0.17) * 0.1;
+  c.yaw += (wantYaw - c.yaw) * ease(2, dt);
+  c.root.rotation.set(c.tilt - c.lift * 1.5, c.yaw, c.walk * Math.sin(c.step) * 0.035);
   c.shadow.position.set(c.x, FLOOR_Y + 0.01, c.z + 0.05);
+
+  if (moveSpeed > 0 && (c.puffTimer -= dt) <= 0) {
+    emitPuff(c.x - (c.dir || 1) * rand(0.1, 0.4), c.z);
+    c.puffTimer = c.state === 'flee' ? 0.08 : 0.16;
+  }
+  updatePuffs(dt);
 }
 
 // ===================================================================
@@ -714,6 +895,7 @@ function updateLight(dt, t) {
   for (const s of shafts) s.material.color.copy(L.shaft);
   wallU.uTint.value.copy(L.tint); wallU.uSat.value = L.sat; wallU.uBright.value = L.bright; wallU.uHue.value = THREE.MathUtils.degToRad(L.hue);
   plantU.uTint.value.copy(L.tint).multiplyScalar(L.bright);
+  SAND_TINT.setRGB(L.tint.x * L.bright, L.tint.y * L.bright, L.tint.z * L.bright);
   U.caustic.value = L.caustic;
   motesMat.color.copy(L.sun).lerp(new THREE.Color(0xd8f2d0), 0.6);
 }
@@ -951,9 +1133,11 @@ function tick() {
   }
 
   const drift = reduceMotion ? 0 : 1;
+  if (!window.__aq.camHold) {
   camera.position.x = (Math.sin(t * 0.045) * 0.45 + (pointer.active ? pointer.x * 0.5 : 0)) * drift;
   camera.position.y = 0.2 + (Math.sin(t * 0.033) * 0.18 - (pointer.active ? pointer.y * 0.3 : 0)) * drift;
   camera.lookAt(0, 0.15, -1.2);
+  }
 
   if ((idleTimer -= dt) <= 0 && !document.body.classList.contains('idle')) goIdle();
   if (showStats) statusEl.textContent = `${fps.toFixed(0)} fps · ${Math.round(innerWidth * pixelRatio)}×${Math.round(innerHeight * pixelRatio)} · ${fish.length} fish`;
@@ -962,7 +1146,7 @@ function tick() {
   requestAnimationFrame(tick);
 }
 
-window.__aq = { camera, fish, scene, setLight, applyScene, plants, plantU, get crab(){ return crab; } };
+window.__aq = { camera, fish, scene, setLight, applyScene, plants, plantU, crabAlarm, crabNext, get crab(){ return crab; } };
 
 (async () => {
   TANK.halfW = Math.max(1.4, visibleSize(0).w / 2 - 0.7);
