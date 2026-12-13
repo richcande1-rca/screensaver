@@ -3,6 +3,14 @@
 The version shown in the control panel matches the top entry here.
 Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
 
+## 2.1.2 — 2026-12-13
+
+- **Diver and crab are solid.** Fish steer around them, and a backstop stops any fish overlapping them even when cornered (tested at double speed: closest approach 0.03 units, never inside). The crab's solid zone moves with it.
+- **Fish swim around both bubble columns**, as on the original page.
+- **Foreground plants are solid** (full opacity) instead of see-through. Sway and shading unchanged.
+- **Bubbles restored to the original page's settings:** 72 in the airstone column (6.5–18 px, mixed sizes) placed 1.5–4.5% in from the left edge, and 40 from the diver's helmet (5–13 px), both scaled by the Bubbles slider. Original look: white rim, highlight, soft glow, 70% opacity, no water haze; they dim with the darker light modes.
+- Not changed: the diver's size. Waiting on the choice between the original 70px cap and a size that scales with the screen.
+
 ## 2.1.1 — 2026-12-13
 
 - **Cycle light mode removed.** The Light button now goes Day → Moon → UV → Dusk → Emerald → Rose → Wheel. A device with Cycle saved starts on Day.
