@@ -104,7 +104,7 @@ input[type=range]{flex:1;accent-color:var(--accent);height:28px}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 {
 // Bump with every change and add a line to CHANGELOG.md in the same commit.
-const APP_VERSION = '2.1.7';
+const APP_VERSION = '2.1.8';
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = 'Ambient Aquarium v' + APP_VERSION;
 const statusEl = $('status');
@@ -1121,8 +1121,8 @@ async function syncSound() {
     if (!audio.src) {
       const s = audio.ctx.createBufferSource();
       s.buffer = audio.buf; s.loop = true;
-      s.loopStart = 0.035; s.loopEnd = Math.max(0.5, audio.buf.duration - 0.035);
-      s.connect(audio.gain); s.start(0, 0.035);
+      // the synthesized loop (2.1.8) is seamless end to end, so no edge trimming is needed
+      s.connect(audio.gain); s.start(0);
       audio.src = s;
     }
     audio.gain.gain.setTargetAtTime(targetVolume(), audio.ctx.currentTime, 0.05);

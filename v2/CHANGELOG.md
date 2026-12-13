@@ -3,6 +3,11 @@
 The version shown in the control panel matches the top entry here.
 Every change bumps the version (`APP_VERSION` in `index.html`) and adds an entry, in the same commit.
 
+## 2.1.8 — 2026-12-13
+
+- **New bubble sound, fully original** (listening-test option "D"). Synthesized from bubble physics: Minnaert bubbles (each a short ringing tone whose pitch is set by its size and rises as it rises) over a steady rushing-water bed (noise shaped by a simple tone curve, no recorded material), random only in when and how big each bubble is. Brief: "slow, constant and random, yet relentless"; heard as a tank from across the room rather than a microphone at the airstone. 20-second seamless loop, so the edge trimming the old clip needed is removed.
+- Replaces the previous clip, which was recorded from a YouTube video (used with its creator's permission). That file stays in the repo history.
+
 ## 2.1.7 — 2026-12-13
 
 - **New default radio station:** `https://www.youtube.com/watch?v=cIwDLN2X6Rs&list=RDJEbbDOYC4xY&index=14` (starts on that video and continues through its YouTube mix). Used by the Default button and for first-time visitors. Devices that had the old default saved move to the new one; a station someone pasted themselves is kept.
